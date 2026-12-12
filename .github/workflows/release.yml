@@ -16,7 +16,7 @@ permissions: {}
 jobs:
   build:
     name: Build OpenWrt ${{ matrix.openwrt_ver }} (${{ matrix.pkg_ext }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     strategy:
@@ -47,7 +47,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/sdk
-          key: openwrt-sdk-${{ matrix.openwrt_ver }}-${{ matrix.luci_branch }}-v1
+          key: openwrt-sdk-${{ matrix.openwrt_ver }}-${{ matrix.luci_branch }}-v2
 
       - name: Build packages with stable SDK
         env:

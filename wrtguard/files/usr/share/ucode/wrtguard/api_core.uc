@@ -532,10 +532,8 @@ export function api_system_do_update(params) {
 	if (ver !== '' && !match(ver, /^v?\d+\.\d+\.\d+([-.][A-Za-z0-9]+)?$/))
 		return { ok: false, error: 'Invalid version tag', code: 'INVALID_ARGUMENT' };
 
-	let raw_base = mirror ? (replace(mirror, /\/https:\/\/github\.com.*$/, '') + '/https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh')
-		: 'https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh';
-
-	let dl = fetch_url(raw_base, proxy);
+	let installer_url = build_github_url(mirror, 'platonovap/wrtguard/releases/latest/download/install.sh');
+	let dl = fetch_url(installer_url, proxy);
 	if (dl.code != 0 || !dl.output || index(dl.output, 'wrtguard') < 0)
 		return { ok: false, error: 'Failed to download installer script' };
 

@@ -74,5 +74,32 @@ class BuildSdkArtifactsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
 
 
+@unittest.skipIf(os.name == "nt", "Release workflow requires a Linux shell")
+class ReleaseInstallerTest(unittest.TestCase):
+    def test_release_includes_installer_and_checksum(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        block = workflow.split("      - name: Generate sha256sums.txt\n        run: |\n", 1)[1]
+        block = block.split("\n      - name:", 1)[0]
+        script = "\n".join(line[10:] for line in block.splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            installer = b"#!/bin/sh\nexit 0\n"
+            (root / "install.sh").write_bytes(installer)
+            assets = root / "release-assets"
+            assets.mkdir()
+            (assets / "wrtguard.ipk").write_bytes(b"ipk")
+            (assets / "wrtguard.apk").write_bytes(b"apk")
+            result = subprocess.run(
+                ["bash", "-e", "-c", script], cwd=root, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual((assets / "install.sh").read_bytes(), installer)
+            result = subprocess.run(
+                ["sha256sum", "-c", "sha256sums.txt"], cwd=assets, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("install.sh: OK", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,13 +28,13 @@
 ## Быстрая установка
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)"
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)"
 ```
 
 Через зеркало `gh-proxy.com`:
 
 ```sh
-sh -c "$(wget -qO- https://gh-proxy.com/https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --mirror https://gh-proxy.com/https://github.com
+sh -c "$(wget -qO- https://gh-proxy.com/https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --mirror https://gh-proxy.com/https://github.com
 ```
 
 Все варианты установки и удаления описаны в [docs/INSTALL_RU.md](docs/INSTALL_RU.md), спецификация API — в [docs/API_RU.md](docs/API_RU.md).

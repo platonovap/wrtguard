@@ -75,6 +75,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Download built artifacts
         uses: actions/download-artifact@v4
         with:
@@ -87,7 +92,7 @@ jobs:
             echo "No package artifacts were downloaded" >&2
             exit 1
           fi
-          cd release-assets
+          cd release-assets || exit 1
           shopt -s nullglob
           ipk=(*.ipk)
           apk=(*.apk)
@@ -95,7 +100,8 @@ jobs:
             echo "Both IPK and APK packages are required for release" >&2
             exit 1
           fi
-          sha256sum "${ipk[@]}" "${apk[@]}" > sha256sums.txt
+          cp ../install.sh install.sh
+          sha256sum "${ipk[@]}" "${apk[@]}" install.sh > sha256sums.txt
           cat sha256sums.txt
 
       - name: Publish GitHub Release

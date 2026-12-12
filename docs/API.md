@@ -322,5 +322,6 @@ Response `200`:
 ```
 
 #### `POST /v1/system/update/apply`
+Downloads the installer from the latest GitHub release; `version` selects the package release to install.
 Request: `{"mirror": "https://gh-proxy.com/https://github.com", "proxy": "", "version": "v1.0.1"}`
 Response `200`: `{"ok": true, "started": true, "log_path": "/tmp/wrtguard/update.log"}`

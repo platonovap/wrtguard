@@ -12,13 +12,13 @@
 ## 1. Стандартная установка одной командой
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)"
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)"
 ```
 
 *(или через `curl`)*:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh | sh
+curl -fsSL https://github.com/platonovap/wrtguard/releases/latest/download/install.sh | sh
 ```
 
 ---
@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh
 ## 2. Установка через зеркало (`gh-proxy.com`)
 
 ```sh
-sh -c "$(wget -qO- https://gh-proxy.com/https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --mirror https://gh-proxy.com/https://github.com
+sh -c "$(wget -qO- https://gh-proxy.com/https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --mirror https://gh-proxy.com/https://github.com
 ```
 
 ---
@@ -36,13 +36,13 @@ sh -c "$(wget -qO- https://gh-proxy.com/https://raw.githubusercontent.com/platon
 Поддерживаются HTTP, HTTPS и SOCKS5 прокси:
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --proxy http://192.168.1.10:8080
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --proxy http://192.168.1.10:8080
 ```
 
 Через SOCKS5:
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --proxy socks5h://127.0.0.1:1080
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --proxy socks5h://127.0.0.1:1080
 ```
 
 ---
@@ -52,7 +52,7 @@ sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/in
 Подходит, если `ucode`, `nftables`, `luci-base` и `rpcd-mod-ucode` уже установлены или репозитории недоступны:
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --no-deps
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --no-deps
 ```
 
 ---
@@ -60,14 +60,14 @@ sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/in
 ## 5. Установка конкретной версии (`--version`)
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --version v1.0.0
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --version v1.0.0
 ```
 
 ---
 
 ## 6. Офлайн-установка (`--offline`)
 
-1. Скачайте пакеты `wrtguard_*.ipk` + `luci-app-wrtguard_*.ipk` (OpenWrt 24.x) или `*.apk` (OpenWrt 25.x) и файл `sha256sums.txt` из [GitHub Releases](https://github.com/platonovap/wrtguard/releases) в папку `/tmp/wg-pkgs/` на роутере.
+1. Скачайте `install.sh`, пакеты `wrtguard_*.ipk` + `luci-app-wrtguard_*.ipk` (OpenWrt 24.x) или `*.apk` (OpenWrt 25.x) и файл `sha256sums.txt` из [GitHub Releases](https://github.com/platonovap/wrtguard/releases) в папку `/tmp/wg-pkgs/` на роутере.
 2. Выполните:
 
 ```sh
@@ -81,13 +81,13 @@ sh /tmp/wg-pkgs/install.sh --offline /tmp/wg-pkgs
 ### Удаление с сохранением настроек и статистики:
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --uninstall
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --uninstall
 ```
 
 ### Полное удаление (пакеты, конфиги и статистика):
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --purge
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --purge
 ```
 
 Оба режима удаляют таблицу `inet wrtguard`, очищают `/tmp/dnsmasq.d/wrtguard.conf` (перезагружая `dnsmasq` только если файл существовал) и полностью восстанавливают исходную работу сети и `forkop`/`fw4`.

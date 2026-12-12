@@ -28,13 +28,13 @@
 ## Quick Install
 
 ```sh
-sh -c "$(wget -qO- https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)"
+sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)"
 ```
 
 Via `gh-proxy.com` mirror:
 
 ```sh
-sh -c "$(wget -qO- https://gh-proxy.com/https://raw.githubusercontent.com/platonovap/wrtguard/main/install.sh)" -- --mirror https://gh-proxy.com/https://github.com
+sh -c "$(wget -qO- https://gh-proxy.com/https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --mirror https://gh-proxy.com/https://github.com
 ```
 
 See [docs/INSTALL.md](docs/INSTALL.md) for proxy, `--no-deps`, `--offline`, and `--uninstall` / `--purge` commands, and [docs/API.md](docs/API.md) for the full API specification.

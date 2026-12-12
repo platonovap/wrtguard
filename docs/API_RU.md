@@ -238,4 +238,4 @@
 - `GET /v1/system/status` — версия, настройки (без раскрытия raw `api_token`), информация об OpenWrt и статус совместимости с `forkop`/`nftables`/`dnsmasq`.
 - `PUT /v1/system/settings` — сохранение глобальных настроек.
 - `POST /v1/system/update/check` — проверка обновлений (`mirror`, `proxy`).
-- `POST /v1/system/update/apply` — запуск фонового обновления (`mirror`, `proxy`, `version`).
+- `POST /v1/system/update/apply` — запуск фонового обновления (`mirror`, `proxy`, `version`). Установщик загружается из последнего релиза GitHub; `version` выбирает версию пакетов.

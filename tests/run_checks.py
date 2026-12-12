@@ -125,6 +125,27 @@ def check_security_and_forkop_invariants():
     print("OK: forkop priority invariants, atomic nft -c -f, and CI hardening verified")
 
 
+def check_manual_release_dispatch():
+    workflow_path = os.path.join(ROOT, ".github", "workflows", "release.yml")
+    with open(workflow_path, "r", encoding="utf-8") as f:
+        workflow = f.read()
+
+    required_input = re.search(
+        r"workflow_dispatch:\s+inputs:\s+release_tag:\s+[\s\S]*?required:\s+true",
+        workflow,
+    )
+    if not required_input:
+        fail("Manual release workflow must require a release_tag input")
+    if "github.event_name == 'workflow_dispatch'" not in workflow:
+        fail("Manual workflow_dispatch must be able to publish a release")
+    if "TAG_NAME: ${{ inputs.release_tag || github.ref_name }}" not in workflow:
+        fail("Manual release must use the requested tag")
+    if '--target "$TARGET_SHA"' not in workflow:
+        fail("Manual release tag must point to the workflow commit")
+
+    print("OK: Manual release dispatch publishes the requested tag")
+
+
 def check_docs_and_installer_flags():
     with open(os.path.join(ROOT, "install.sh"), "r", encoding="utf-8") as f:
         inst = f.read()
@@ -145,5 +166,6 @@ if __name__ == "__main__":
     check_makefile_coverage()
     check_extra_dependency_versions()
     check_security_and_forkop_invariants()
+    check_manual_release_dispatch()
     check_docs_and_installer_flags()
     print("ALL PYTHON CHECKS PASSED")

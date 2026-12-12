@@ -66,6 +66,7 @@ jobs:
         with:
           name: wrtguard-${{ matrix.openwrt_ver }}-${{ matrix.pkg_ext }}
           path: dist/*
+          if-no-files-found: error
 
   release:
     needs: build
@@ -82,13 +83,25 @@ jobs:
 
       - name: Generate sha256sums.txt
         run: |
+          if [ ! -d release-assets ]; then
+            echo "No package artifacts were downloaded" >&2
+            exit 1
+          fi
           cd release-assets
-          sha256sum *.ipk *.apk > sha256sums.txt
+          shopt -s nullglob
+          ipk=(*.ipk)
+          apk=(*.apk)
+          if [ "${#ipk[@]}" -eq 0 ] || [ "${#apk[@]}" -eq 0 ]; then
+            echo "Both IPK and APK packages are required for release" >&2
+            exit 1
+          fi
+          sha256sum "${ipk[@]}" "${apk[@]}" > sha256sums.txt
           cat sha256sums.txt
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ inputs.release_tag || github.ref_name }}
           TARGET_SHA: ${{ github.sha }}
         run: |

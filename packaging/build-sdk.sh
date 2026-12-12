@@ -29,6 +29,8 @@ if [ -z "$OPENWRT_VER" ] || [ -z "$SDK_URL" ] || [ -z "$LUCI_BRANCH" ]; then
 fi
 
 mkdir -p "$WORK_DIR" "$OUT_DIR"
+WORK_DIR="$(cd "$WORK_DIR" && pwd)"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
 SDK_TAR="${WORK_DIR}/sdk-${OPENWRT_VER}.tar.zst"
 SDK_DIR="${WORK_DIR}/openwrt-sdk-${OPENWRT_VER}"
@@ -91,7 +93,15 @@ make package/wrtguard/compile V=s
 make package/luci-app-wrtguard/compile V=s
 
 echo "==> Collecting built packages..."
-find bin/packages -type f \( -name 'wrtguard*.ipk' -o -name 'luci-app-wrtguard*.ipk' -o -name 'luci-i18n-wrtguard*.ipk' -o -name 'wrtguard*.apk' -o -name 'luci-app-wrtguard*.apk' -o -name 'luci-i18n-wrtguard*.apk' \) -exec cp -v {} "$OUT_DIR/" \;
+find bin/packages -type f \( -name 'wrtguard*.ipk' -o -name 'luci-app-wrtguard*.ipk' -o -name 'luci-i18n-wrtguard*.ipk' -o -name 'wrtguard*.apk' -o -name 'luci-app-wrtguard*.apk' -o -name 'luci-i18n-wrtguard*.apk' \) -exec cp -v -t "$OUT_DIR" -- {} +
+
+shopt -s nullglob
+core_packages=("$OUT_DIR"/wrtguard*.ipk "$OUT_DIR"/wrtguard*.apk)
+luci_packages=("$OUT_DIR"/luci-app-wrtguard*.ipk "$OUT_DIR"/luci-app-wrtguard*.apk)
+if [ "${#core_packages[@]}" -eq 0 ] || [ "${#luci_packages[@]}" -eq 0 ]; then
+	echo "Missing wrtguard or luci-app-wrtguard package in $OUT_DIR" >&2
+	exit 1
+fi
 
 # Clean temporary build artifacts to minimize disk/cache footprint
 rm -rf "${SDK_DIR}/build_dir/target-"* "${SDK_DIR}/tmp" "${SDK_DIR}/logs"

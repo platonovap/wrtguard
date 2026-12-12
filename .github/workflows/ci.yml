@@ -45,4 +45,5 @@ jobs:
       - name: Validate JSON files and JS syntax
         run: |
           python3 tests/run_checks.py
+          python3 tests/test_build_sdk.py
           node tests/test_frontend.js

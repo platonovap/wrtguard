@@ -19,8 +19,7 @@ define Package/wrtguard
   TITLE:=WrtGuard Parental Control Core
   URL:=https://github.com/platonovap/wrtguard
   PKGARCH:=all
-  DEPENDS:=
-  EXTRA_DEPENDS:=ucode, ucode-mod-fs, ucode-mod-uci, ucode-mod-ubus, ucode-mod-math, nftables, kmod-nft-core
+  DEPENDS:=+ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +ucode-mod-math +nftables +kmod-nft-core
 endef
 
 define Package/wrtguard/description

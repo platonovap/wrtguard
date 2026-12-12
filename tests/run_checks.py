@@ -58,18 +58,30 @@ def check_extra_dependency_versions():
         os.path.join(ROOT, "wrtguard", "Makefile"),
         os.path.join(ROOT, "luci-app-wrtguard", "Makefile"),
     ]
-    constraint = re.compile(r"[^,\s()]+\s+\((?:>=|<=|=|>|<)\s+[^()\s]+\)")
+    constraint = re.compile(r"[^,\s()]+\s+\((?:>=|<=|=|>|<)\s*[^()\s]+\)")
 
     for path in makefiles:
         with open(path, "r", encoding="utf-8") as f:
             lines = f.readlines()
+        apk_dependencies = False
         for line in lines:
-            match = re.match(r"\s*(?:LUCI_)?EXTRA_DEPENDS\s*:?=\s*(.*)", line)
+            if re.match(r"\s*ifeq\s*\(\$\(CONFIG_USE_APK\)", line):
+                apk_dependencies = False
+            elif re.match(r"\s*else\s*$", line):
+                apk_dependencies = True
+            elif re.match(r"\s*endif\s*$", line):
+                apk_dependencies = False
+
+            match = re.match(r"\s*(?:(?:LUCI_)?EXTRA_DEPENDS|WRTGUARD_EXTRA_DEPENDS)\s*:?=\s*(.*)", line)
             if not match:
+                continue
+            if match.group(1).strip().startswith("$("):
                 continue
             dependencies = [dep.strip() for dep in match.group(1).split(",")]
             if not dependencies or any(not constraint.fullmatch(dep) for dep in dependencies):
                 fail(f"Every EXTRA_DEPENDS entry in {os.path.relpath(path, ROOT)} must have a version constraint")
+            if apk_dependencies and any(re.search(r"\((?:>=|<=|=|>|<)\s", dep) for dep in dependencies):
+                fail(f"APK EXTRA_DEPENDS in {os.path.relpath(path, ROOT)} must not separate the operator and version")
 
     print("OK: All EXTRA_DEPENDS entries have version constraints")
 

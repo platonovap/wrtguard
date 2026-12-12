@@ -12,6 +12,12 @@ PKG_ARCH:=all
 
 include $(INCLUDE_DIR)/package.mk
 
+ifeq ($(CONFIG_USE_APK),)
+WRTGUARD_EXTRA_DEPENDS:=ucode (>= 2023-02-25), ucode-mod-fs (>= 2023-02-25), ucode-mod-uci (>= 2023-02-25), ucode-mod-ubus (>= 2023-02-25), ucode-mod-math (>= 2023-02-25), nftables (>= 1.0.2), kmod-nft-core (>= 0)
+else
+WRTGUARD_EXTRA_DEPENDS:=ucode (>=2023-02-25), ucode-mod-fs (>=2023-02-25), ucode-mod-uci (>=2023-02-25), ucode-mod-ubus (>=2023-02-25), ucode-mod-math (>=2023-02-25), nftables (>=1.0.2), kmod-nft-core (>=0)
+endif
+
 define Package/wrtguard
   SECTION:=net
   CATEGORY:=Network
@@ -20,7 +26,7 @@ define Package/wrtguard
   URL:=https://github.com/platonovap/wrtguard
   PKGARCH:=all
   DEPENDS:=
-  EXTRA_DEPENDS:=ucode (>= 2023-02-25), ucode-mod-fs (>= 2023-02-25), ucode-mod-uci (>= 2023-02-25), ucode-mod-ubus (>= 2023-02-25), ucode-mod-math (>= 2023-02-25), nftables (>= 1.0.2), kmod-nft-core (>= 0)
+  EXTRA_DEPENDS:=$(WRTGUARD_EXTRA_DEPENDS)
 endef
 
 define Package/wrtguard/description

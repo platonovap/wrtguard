@@ -6,8 +6,13 @@ PKG_RELEASE:=1
 
 LUCI_TITLE:=LuCI support for WrtGuard Parental Control
 LUCI_DEPENDS:=+wrtguard
-LUCI_EXTRA_DEPENDS:=luci-base (>= 0)
 LUCI_PKGARCH:=all
+
+ifeq ($(CONFIG_USE_APK),)
+LUCI_EXTRA_DEPENDS:=luci-base (>= 0)
+else
+LUCI_EXTRA_DEPENDS:=luci-base (>=0)
+endif
 
 include $(TOPDIR)/feeds/luci/luci.mk
 

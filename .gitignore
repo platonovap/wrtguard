@@ -1,0 +1,17 @@
+# Build and temporary artifacts
+/build/
+/dist/
+/sdk/
+*.ipk
+*.apk
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.tmp
+*.log
+__pycache__/
+.pytest_cache/
+node_modules/
+.agents/
+.claude/
+AGENTS.md

@@ -1,0 +1,43 @@
+#!/usr/bin/ucode
+'use strict';
+
+import { VERSION, exec_capture, get_settings } from 'wrtguard.common';
+import { apply_firewall, detect_environment, stop_firewall } from 'wrtguard.nft';
+import { flush_to_flash, load_live_stats, load_runtime } from 'wrtguard.stats';
+
+let cmd = ARGV[0] || 'status';
+
+if (cmd === 'apply') {
+	let res = apply_firewall({ quick: false });
+	printf('%J\n', res);
+	exit(res.ok ? 0 : 1);
+} else if (cmd === 'stop') {
+	stop_firewall();
+	printf('{"ok":true,"stopped":true}\n');
+	exit(0);
+} else if (cmd === 'reload') {
+	let ps = exec_capture('pkill -HUP -f /usr/lib/wrtguard/daemon.uc');
+	if (ps.code != 0) {
+		let res = apply_firewall({ quick: false });
+		printf('%J\n', res);
+		exit(res.ok ? 0 : 1);
+	}
+	printf('{"ok":true,"reloaded":true}\n');
+	exit(0);
+} else if (cmd === 'flush') {
+	flush_to_flash(load_runtime(), load_live_stats());
+	printf('{"ok":true,"flushed":true}\n');
+	exit(0);
+} else if (cmd === 'status' || cmd === 'check') {
+	let env = detect_environment();
+	let settings = get_settings();
+	printf('%.2J\n', {
+		version: VERSION,
+		enabled: settings.enabled,
+		environment: env
+	});
+	exit(0);
+} else {
+	printf('Usage: wrtguardctl {apply|reload|stop|flush|status}\n');
+	exit(1);
+}

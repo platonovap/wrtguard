@@ -1,0 +1,8 @@
+#!/bin/sh
+# Refresh wrtguard on LAN/WAN interface up/reload events
+
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+
+if [ -x /usr/bin/wrtguardctl ]; then
+	/usr/bin/wrtguardctl reload >/dev/null 2>&1 || true
+fi

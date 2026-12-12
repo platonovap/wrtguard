@@ -1,0 +1,40 @@
+{
+	"luci-app-wrtguard": {
+		"description": "Grant LuCI UI access to WrtGuard RPC API",
+		"read": {
+			"ubus": {
+				"wrtguard": [
+					"ping",
+					"version",
+					"devices_list",
+					"rules_list",
+					"rule_validate",
+					"presets_list",
+					"quota_status",
+					"stats_get",
+					"system_status",
+					"system_check_update"
+				]
+			},
+			"uci": [ "wrtguard" ]
+		},
+		"write": {
+			"ubus": {
+				"wrtguard": [
+					"group_save",
+					"group_delete",
+					"rule_save",
+					"rule_delete",
+					"rule_toggle",
+					"preset_save",
+					"preset_apply",
+					"quota_bonus",
+					"stats_clear",
+					"system_save_settings",
+					"system_do_update"
+				]
+			},
+			"uci": [ "wrtguard" ]
+		}
+	}
+}

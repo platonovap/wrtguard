@@ -1,0 +1,52 @@
+{
+	"admin/services/wrtguard": {
+		"title": "WrtGuard",
+		"order": 60,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-wrtguard" ]
+		}
+	},
+	"admin/services/wrtguard/dashboard": {
+		"title": "Overview",
+		"order": 1,
+		"action": {
+			"type": "view",
+			"path": "wrtguard/dashboard"
+		}
+	},
+	"admin/services/wrtguard/rules": {
+		"title": "Rules & Devices",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "wrtguard/rules"
+		}
+	},
+	"admin/services/wrtguard/presets": {
+		"title": "Presets",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "wrtguard/presets"
+		}
+	},
+	"admin/services/wrtguard/stats": {
+		"title": "Statistics",
+		"order": 4,
+		"action": {
+			"type": "view",
+			"path": "wrtguard/stats"
+		}
+	},
+	"admin/services/wrtguard/settings": {
+		"title": "Settings & Update",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "wrtguard/settings"
+		}
+	}
+}

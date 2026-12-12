@@ -1,0 +1,252 @@
+.wg-wrap {
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow-x: hidden;
+}
+
+.wg-wrap *, .wg-wrap *::before, .wg-wrap *::after {
+	box-sizing: border-box;
+}
+
+.wg-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+
+.wg-header h2 {
+	margin: 0;
+	font-size: 1.35rem;
+	word-break: break-word;
+}
+
+.wg-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+
+.wg-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+	gap: 14px;
+	margin-bottom: 18px;
+}
+
+.wg-card {
+	border: 1px solid rgba(128, 128, 128, 0.25);
+	border-radius: 8px;
+	padding: 14px;
+	background: rgba(128, 128, 128, 0.04);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.wg-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.wg-card-title {
+	font-weight: 600;
+	font-size: 1.05rem;
+	word-break: break-word;
+	min-width: 0;
+}
+
+.wg-card-sub {
+	font-size: 0.85rem;
+	opacity: 0.78;
+	word-break: break-all;
+}
+
+.wg-badge {
+	display: inline-block;
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: 0.78rem;
+	font-weight: 600;
+	white-space: nowrap;
+	line-height: 1.3;
+}
+
+.wg-badge-ok { background: #1f7a3e; color: #fff; }
+.wg-badge-block { background: #b91c1c; color: #fff; }
+.wg-badge-warn { background: #b45309; color: #fff; }
+.wg-badge-bonus { background: #1d4ed8; color: #fff; }
+.wg-badge-muted { background: #64748b; color: #fff; }
+
+.wg-progress-wrap {
+	width: 100%;
+	height: 8px;
+	border-radius: 4px;
+	background: rgba(128, 128, 128, 0.2);
+	overflow: hidden;
+}
+
+.wg-progress-bar {
+	height: 100%;
+	border-radius: 4px;
+	background: #2563eb;
+	transition: width 0.25s ease;
+}
+
+.wg-progress-bar.is-warn { background: #d97706; }
+.wg-progress-bar.is-full { background: #dc2626; }
+
+.wg-meta-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 6px;
+	font-size: 0.85rem;
+}
+
+.wg-btn-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: auto;
+}
+
+.wg-btn-row .cbi-button,
+.wg-btn-row button {
+	margin: 0 !important;
+	padding: 4px 10px;
+	font-size: 0.84rem;
+	line-height: 1.35;
+	white-space: nowrap;
+}
+
+.wg-table-scroll {
+	width: 100%;
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+	margin-bottom: 14px;
+}
+
+.wg-table {
+	width: 100%;
+	border-collapse: collapse;
+	min-width: 580px;
+}
+
+.wg-table th, .wg-table td {
+	padding: 8px 10px;
+	border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+	text-align: left;
+	vertical-align: top;
+	word-break: break-word;
+}
+
+.wg-form-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.wg-field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.wg-field label {
+	font-weight: 600;
+	font-size: 0.88rem;
+}
+
+.wg-field input[type="text"],
+.wg-field input[type="number"],
+.wg-field input[type="password"],
+.wg-field input[type="date"],
+.wg-field input[type="time"],
+.wg-field select,
+.wg-field textarea {
+	width: 100% !important;
+	max-width: 100%;
+	min-width: 0;
+	padding: 6px 8px;
+	box-sizing: border-box;
+}
+
+.wg-field-error {
+	color: #dc2626;
+	font-size: 0.8rem;
+	min-height: 1.1em;
+}
+
+.wg-field-ok {
+	color: #15803d;
+	font-size: 0.8rem;
+}
+
+.wg-days-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.wg-day-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border: 1px solid rgba(128, 128, 128, 0.35);
+	border-radius: 6px;
+	font-size: 0.82rem;
+	cursor: pointer;
+}
+
+.wg-sched-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	padding: 8px;
+	border: 1px solid rgba(128, 128, 128, 0.22);
+	border-radius: 6px;
+	margin-bottom: 8px;
+}
+
+.wg-banner {
+	padding: 10px 14px;
+	border-radius: 6px;
+	margin-bottom: 14px;
+	border-left: 4px solid #2563eb;
+	background: rgba(37, 99, 235, 0.08);
+	word-break: break-word;
+}
+
+.wg-banner.is-error {
+	border-left-color: #dc2626;
+	background: rgba(220, 38, 38, 0.09);
+}
+
+.wg-banner.is-ok {
+	border-left-color: #16a34a;
+	background: rgba(22, 163, 74, 0.09);
+}
+
+@media (max-width: 640px) {
+	.wg-grid {
+		grid-template-columns: 1fr;
+	}
+	.wg-form-grid {
+		grid-template-columns: 1fr;
+	}
+	.wg-header h2 {
+		font-size: 1.15rem;
+	}
+}

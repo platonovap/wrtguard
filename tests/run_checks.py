@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Structural, packaging, security, and logic checks for WrtGuard."""
+
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def fail(msg):
+    print(f"FAIL: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def check_line_endings_and_json():
+    lf_exts = {".sh", ".uc", ".js", ".css", ".json", ".yml", ".yaml", ".po", ".pot"}
+    json_count = 0
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in {".git", ".agents", ".claude", "build", "dist", "__pycache__"}]
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, ROOT).replace("\\", "/")
+            ext = os.path.splitext(fn)[1]
+            if ext in lf_exts or fn in {"Makefile", "install.sh", "wrtguard", "99-wrtguard", "wrtguardctl", "wrtguard-api"}:
+                with open(full, "rb") as f:
+                    raw = f.read()
+                if b"\r\n" in raw:
+                    fail(f"CRLF detected in {rel} (must be LF for OpenWrt/POSIX)")
+                try:
+                    raw.decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    fail(f"Non-UTF8 content in {rel}: {exc}")
+            if ext == ".json":
+                with open(full, "r", encoding="utf-8") as f:
+                    json.load(f)
+                json_count += 1
+    print(f"OK: LF line endings verified; {json_count} JSON files valid")
+
+
+def check_makefile_coverage():
+    with open(os.path.join(ROOT, "wrtguard", "Makefile"), "r", encoding="utf-8") as f:
+        mk = f.read()
+
+    files_root = os.path.join(ROOT, "wrtguard", "files")
+    for dirpath, _, filenames in os.walk(files_root):
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel_in_files = os.path.relpath(full, files_root).replace("\\", "/")
+            if f"./files/{rel_in_files}" not in mk:
+                fail(f"File wrtguard/files/{rel_in_files} is missing from wrtguard/Makefile install section")
+    print("OK: All wrtguard/files/* entries are packaged in wrtguard/Makefile")
+
+
+def check_security_and_forkop_invariants():
+    # Ensure no global nft flush ruleset anywhere in wrtguard/
+    for dirpath, _, filenames in os.walk(os.path.join(ROOT, "wrtguard")):
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            with open(full, "r", encoding="utf-8") as f:
+                txt = f.read()
+            if "flush ruleset" in txt:
+                fail(f"Forbidden 'nft flush ruleset' found in {full}")
+
+    # Verify priorities in nft.uc are higher (smaller numbers) than forkop (-150/-100)
+    with open(os.path.join(ROOT, "wrtguard", "files", "usr", "share", "ucode", "wrtguard", "nft.uc"), "r", encoding="utf-8") as f:
+        nft_uc = f.read()
+    assert "priority -180" in nft_uc, "prerouting_guard must have priority -180 (< -150)"
+    assert "priority -120" in nft_uc, "dns_nat must have priority -120 (< -100)"
+    assert "priority -10" in nft_uc, "forward_guard must have priority -10 (< 0)"
+    assert "nft -c -f" in nft_uc, "nftables syntax pre-check (nft -c -f) is required"
+
+    # Verify workflows do not use snapshot or unsafe interpolation
+    for wf in ["ci.yml", "release.yml"]:
+        wf_path = os.path.join(ROOT, ".github", "workflows", wf)
+        with open(wf_path, "r", encoding="utf-8") as f:
+            yml = f.read()
+        if "snapshot" in yml.lower():
+            fail(f"Forbidden 'snapshot' reference in {wf}")
+        if "permissions:" not in yml:
+            fail(f"Missing permissions block in {wf}")
+        # Check for dangerous github.event interpolation in run blocks
+        if re.search(r"run:.*\$\{\{\s*github\.event\.", yml):
+            fail(f"Unsafe github.event interpolation in run: in {wf}")
+
+    print("OK: forkop priority invariants, atomic nft -c -f, and CI hardening verified")
+
+
+def check_docs_and_installer_flags():
+    with open(os.path.join(ROOT, "install.sh"), "r", encoding="utf-8") as f:
+        inst = f.read()
+    for flag in ["--uninstall", "--purge", "--no-deps", "--proxy", "--mirror", "--version", "--offline", "--lang"]:
+        if flag not in inst:
+            fail(f"install.sh missing required flag {flag}")
+
+    for doc in ["README.md", "README_RU.md", "docs/INSTALL.md", "docs/INSTALL_RU.md", "docs/API.md", "docs/API_RU.md"]:
+        p = os.path.join(ROOT, doc)
+        if not os.path.isfile(p) or os.path.getsize(p) < 200:
+            fail(f"Missing or incomplete doc file: {doc}")
+
+    print("OK: install.sh flags and RU/EN documentation verified")
+
+
+if __name__ == "__main__":
+    check_line_endings_and_json()
+    check_makefile_coverage()
+    check_security_and_forkop_invariants()
+    check_docs_and_installer_flags()
+    print("ALL PYTHON CHECKS PASSED")

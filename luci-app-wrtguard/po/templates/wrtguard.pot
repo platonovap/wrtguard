@@ -1,0 +1,20 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "WrtGuard"
+msgstr ""
+
+msgid "Overview"
+msgstr ""
+
+msgid "Rules & Devices"
+msgstr ""
+
+msgid "Presets"
+msgstr ""
+
+msgid "Statistics"
+msgstr ""
+
+msgid "Settings & Update"
+msgstr ""

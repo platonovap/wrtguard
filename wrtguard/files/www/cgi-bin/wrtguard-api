@@ -1,0 +1,245 @@
+#!/usr/bin/ucode
+'use strict';
+
+import { stdin } from 'fs';
+import * as ubus from 'ubus';
+import * as uci from 'uci';
+import { get_settings, tr } from 'wrtguard.common';
+import * as api from 'wrtguard.api_core';
+
+function send_json(status_code, status_text, body) {
+	printf('Status: %d %s\r\n', status_code, status_text);
+	printf('Content-Type: application/json; charset=utf-8\r\n');
+	printf('Cache-Control: no-store\r\n');
+	printf('\r\n');
+	printf('%J\n', body);
+	exit(0);
+};
+
+function parse_query(qs) {
+	let out = {};
+	if (!qs) return out;
+	for (let pair in split(qs, '&')) {
+		if (!pair) continue;
+		let eq = index(pair, '=');
+		let k = (eq >= 0) ? substr(pair, 0, eq) : pair;
+		let v = (eq >= 0) ? substr(pair, eq + 1) : '';
+		let decode = function(s) {
+			s = replace(s, /\+/g, ' ');
+			return replace(s, /%([0-9a-fA-F]{2})/g, function(m, hex) {
+				return chr(int('0x' + hex));
+			});
+		};
+		out[decode(k)] = decode(v);
+	}
+	return out;
+};
+
+function read_body() {
+	let clen = int(getenv('CONTENT_LENGTH') || 0);
+	if (clen <= 0) return {};
+	if (clen > 1048576)
+		send_json(413, 'Payload Too Large', { ok: false, error: 'Payload too large', code: 'PAYLOAD_TOO_LARGE' });
+	let raw = stdin.read(clen);
+	if (!raw || trim(raw) === '') return {};
+	try {
+		let parsed = json(raw);
+		return (type(parsed) === 'object') ? parsed : {};
+	} catch (e) {
+		send_json(400, 'Bad Request', { ok: false, error: 'Invalid JSON body', code: 'INVALID_JSON' });
+	}
+};
+
+function constant_time_eq(a, b) {
+	if (type(a) !== 'string' || type(b) !== 'string' || length(a) == 0 || length(a) != length(b))
+		return false;
+	let diff = 0;
+	for (let i = 0; i < length(a); i++) {
+		diff |= (ord(a, i) ^ ord(b, i));
+	}
+	return (diff == 0);
+};
+
+function extract_token() {
+	let auth = getenv('HTTP_AUTHORIZATION') || '';
+	let m = match(auth, /^Bearer\s+(\S+)$/i);
+	if (m) return m[1];
+	let xtok = getenv('HTTP_X_WRTGUARD_TOKEN') || '';
+	if (xtok !== '') return trim(xtok);
+	return '';
+};
+
+function check_auth(settings) {
+	let tok = extract_token();
+	if (tok === '') return false;
+
+	if ((settings.api_auth_mode === 'token' || settings.api_auth_mode === 'both') && settings.api_token !== '') {
+		if (constant_time_eq(tok, settings.api_token))
+			return true;
+	}
+
+	if (settings.api_auth_mode === 'ubus' || settings.api_auth_mode === 'both') {
+		let conn = ubus.connect();
+		if (conn) {
+			let res = conn.call('session', 'list', { ubus_rpc_session: tok });
+			conn.disconnect();
+			if (res && res.ubus_rpc_session === tok)
+				return true;
+		}
+	}
+	return false;
+};
+
+let cursor = uci.cursor();
+let settings = get_settings(cursor);
+
+if (!settings.api_enabled) {
+	send_json(403, 'Forbidden', { ok: false, error: 'API is disabled in settings', code: 'API_DISABLED' });
+}
+
+let method = uc(getenv('REQUEST_METHOD') || 'GET');
+let query = parse_query(getenv('QUERY_STRING') || '');
+let route = getenv('PATH_INFO') || query.route || '/v1/ping';
+route = replace(route, /\/+$/, '');
+if (route === '') route = '/v1/ping';
+
+if (method === 'OPTIONS') {
+	send_json(200, 'OK', { ok: true });
+}
+
+// Public endpoints
+if (method === 'GET' && route === '/v1/ping') {
+	send_json(200, 'OK', api.api_ping());
+}
+if (method === 'GET' && route === '/v1/version') {
+	send_json(200, 'OK', api.api_version());
+}
+if (method === 'POST' && route === '/v1/auth/login') {
+	let body = read_body();
+	let username = trim('' + (body.username || 'root'));
+	let password = '' + (body.password || '');
+	if (settings.api_auth_mode === 'token' && body.token) {
+		if (constant_time_eq('' + body.token, settings.api_token))
+			send_json(200, 'OK', { ok: true, token: body.token, auth_type: 'token' });
+		send_json(401, 'Unauthorized', { ok: false, error: tr(settings.lang, 'unauthorized'), code: 'UNAUTHORIZED' });
+	}
+	let conn = ubus.connect();
+	if (!conn)
+		send_json(500, 'Internal Server Error', { ok: false, error: 'ubus unavailable', code: 'UBUS_ERROR' });
+	let sres = conn.call('session', 'login', { username: username, password: password, timeout: 3600 });
+	conn.disconnect();
+	if (!sres || !sres.ubus_rpc_session)
+		send_json(401, 'Unauthorized', { ok: false, error: tr(settings.lang, 'unauthorized'), code: 'UNAUTHORIZED' });
+	send_json(200, 'OK', {
+		ok: true,
+		token: sres.ubus_rpc_session,
+		auth_type: 'ubus',
+		expires: sres.expires || 3600
+	});
+}
+
+// Protected endpoints
+if (!check_auth(settings)) {
+	send_json(401, 'Unauthorized', { ok: false, error: tr(settings.lang, 'unauthorized'), code: 'UNAUTHORIZED' });
+}
+
+let body = (method === 'POST' || method === 'PUT' || method === 'PATCH') ? read_body() : {};
+
+// Devices & groups
+if (method === 'GET' && route === '/v1/devices')
+	send_json(200, 'OK', api.api_devices_list());
+
+if (method === 'POST' && route === '/v1/groups') {
+	let r = api.api_group_save(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+let gm = match(route, /^\/v1\/groups\/([^\/]+)$/);
+if (method === 'DELETE' && gm) {
+	let r = api.api_group_delete({ id: gm[1] });
+	send_json(r.ok ? 200 : 404, r.ok ? 'OK' : 'Not Found', r);
+}
+
+// Rules
+if (method === 'GET' && route === '/v1/rules')
+	send_json(200, 'OK', api.api_rules_list());
+
+if (method === 'POST' && route === '/v1/rules/validate') {
+	let r = api.api_rule_validate(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+if (method === 'POST' && route === '/v1/rules') {
+	let r = api.api_rule_save(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+let rm_toggle = match(route, /^\/v1\/rules\/([^\/]+)\/toggle$/);
+if (method === 'POST' && rm_toggle) {
+	body.id = rm_toggle[1];
+	let r = api.api_rule_toggle(body);
+	send_json(r.ok ? 200 : 404, r.ok ? 'OK' : 'Not Found', r);
+}
+
+let rm_id = match(route, /^\/v1\/rules\/([^\/]+)$/);
+if (rm_id && (method === 'PUT' || method === 'PATCH')) {
+	body.id = rm_id[1];
+	let r = api.api_rule_save(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+if (rm_id && method === 'DELETE') {
+	let r = api.api_rule_delete({ id: rm_id[1] });
+	send_json(r.ok ? 200 : 404, r.ok ? 'OK' : 'Not Found', r);
+}
+
+// Presets
+if (method === 'GET' && route === '/v1/presets')
+	send_json(200, 'OK', api.api_presets_list());
+
+if (method === 'POST' && route === '/v1/presets') {
+	let r = api.api_preset_save(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+if (method === 'POST' && route === '/v1/presets/apply') {
+	let r = api.api_preset_apply(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+// Quota & bonus
+if (method === 'GET' && route === '/v1/quota')
+	send_json(200, 'OK', api.api_quota_status({ rule_id: query.rule_id || '' }));
+
+if (method === 'POST' && route === '/v1/quota/bonus') {
+	let r = api.api_quota_bonus(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+// Stats
+if (method === 'GET' && route === '/v1/stats')
+	send_json(200, 'OK', api.api_stats_get(query));
+
+if (method === 'POST' && route === '/v1/stats/clear') {
+	let r = api.api_stats_clear(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+// System
+if (method === 'GET' && route === '/v1/system/status')
+	send_json(200, 'OK', api.api_system_status());
+
+if ((method === 'PUT' || method === 'POST') && route === '/v1/system/settings') {
+	let r = api.api_system_save_settings(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+if (method === 'POST' && route === '/v1/system/update/check') {
+	let r = api.api_system_check_update(body);
+	send_json(r.ok ? 200 : 502, r.ok ? 'OK' : 'Bad Gateway', r);
+}
+
+if (method === 'POST' && route === '/v1/system/update/apply') {
+	let r = api.api_system_do_update(body);
+	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
+}
+
+send_json(404, 'Not Found', { ok: false, error: 'Endpoint not found: ' + method + ' ' + route, code: 'NOT_FOUND' });

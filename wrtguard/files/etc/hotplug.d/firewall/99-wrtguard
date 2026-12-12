@@ -1,0 +1,8 @@
+#!/bin/sh
+# Re-apply isolated table inet wrtguard when fw4 reloads without disturbing fw4/forkop
+
+[ "$ACTION" = "reload" ] || [ "$ACTION" = "restart" ] || [ "$ACTION" = "start" ] || exit 0
+
+if [ -x /usr/bin/wrtguardctl ]; then
+	/usr/bin/wrtguardctl apply >/dev/null 2>&1 || true
+fi

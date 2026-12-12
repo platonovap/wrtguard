@@ -60,30 +60,31 @@ if [ ! -d "${LUCI_DIR}/.git" ]; then
 	git clone --depth=1 --branch "$LUCI_BRANCH" https://git.openwrt.org/project/luci.git "$LUCI_DIR"
 fi
 
-# Register only our packages and luci feed (for luci.mk / po2lmo) without full packages feed
+# Register ONLY luci feed (for luci.mk / po2lmo); link wrtguard packages directly into package/
 cat > feeds.conf <<EOF
-src-link wrtguard ${REPO_ROOT}
 src-link luci ${LUCI_DIR}
 EOF
 
-rm -rf feeds/luci feeds/wrtguard
+rm -rf feeds/luci package/wrtguard package/luci-app-wrtguard
 ./scripts/feeds update luci
-./scripts/feeds update wrtguard
 ./scripts/feeds install -p luci luci-base
-./scripts/feeds install -p wrtguard wrtguard luci-app-wrtguard
 
-# Link packages cleanly into package/
-rm -rf package/wrtguard package/luci-app-wrtguard
 ln -s "${REPO_ROOT}/wrtguard" package/wrtguard
 ln -s "${REPO_ROOT}/luci-app-wrtguard" package/luci-app-wrtguard
 
-# Ensure .config enables only our packages as modules without building full SDK feeds
+# Disable bulk CONFIG_ALL* / pre-selected kmods in SDK .config so ONLY our packages + direct deps build
+if [ -f .config ]; then
+	grep -vE '^(CONFIG_ALL(_KMODS|_NONSHARED)?=|# CONFIG_ALL|CONFIG_PACKAGE_|# CONFIG_PACKAGE_)' .config > .config.tmp || true
+	mv .config.tmp .config
+fi
+cat >> .config <<'EOF'
+# CONFIG_ALL is not set
+# CONFIG_ALL_KMODS is not set
+# CONFIG_ALL_NONSHARED is not set
+CONFIG_PACKAGE_wrtguard=m
+CONFIG_PACKAGE_luci-app-wrtguard=m
+EOF
 make defconfig >/dev/null 2>&1 || true
-grep -q '^CONFIG_PACKAGE_wrtguard=' .config || echo 'CONFIG_PACKAGE_wrtguard=m' >> .config
-grep -q '^CONFIG_PACKAGE_luci-app-wrtguard=' .config || echo 'CONFIG_PACKAGE_luci-app-wrtguard=m' >> .config
-
-# Build host po2lmo tool from luci-base so .po -> .lmo compilation works cleanly
-make package/luci-base/host/compile V=s || true
 
 echo "==> Compiling wrtguard & luci-app-wrtguard for OpenWrt ${OPENWRT_VER}..."
 make package/wrtguard/compile V=s

@@ -16,3 +16,4 @@ node_modules/
 .claude/
 AGENTS.md
 skills-lock.json
+skills-lock copy.json

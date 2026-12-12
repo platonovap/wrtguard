@@ -53,6 +53,27 @@ def check_makefile_coverage():
     print("OK: All wrtguard/files/* entries are packaged in wrtguard/Makefile")
 
 
+def check_extra_dependency_versions():
+    makefiles = [
+        os.path.join(ROOT, "wrtguard", "Makefile"),
+        os.path.join(ROOT, "luci-app-wrtguard", "Makefile"),
+    ]
+    constraint = re.compile(r"[^,\s()]+\s+\((?:>=|<=|=|>|<)\s+[^()\s]+\)")
+
+    for path in makefiles:
+        with open(path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+        for line in lines:
+            match = re.match(r"\s*(?:LUCI_)?EXTRA_DEPENDS\s*:?=\s*(.*)", line)
+            if not match:
+                continue
+            dependencies = [dep.strip() for dep in match.group(1).split(",")]
+            if not dependencies or any(not constraint.fullmatch(dep) for dep in dependencies):
+                fail(f"Every EXTRA_DEPENDS entry in {os.path.relpath(path, ROOT)} must have a version constraint")
+
+    print("OK: All EXTRA_DEPENDS entries have version constraints")
+
+
 def check_security_and_forkop_invariants():
     # Ensure no global nft flush ruleset anywhere in wrtguard/
     for dirpath, _, filenames in os.walk(os.path.join(ROOT, "wrtguard")):
@@ -105,6 +126,7 @@ def check_docs_and_installer_flags():
 if __name__ == "__main__":
     check_line_endings_and_json()
     check_makefile_coverage()
+    check_extra_dependency_versions()
     check_security_and_forkop_invariants()
     check_docs_and_installer_flags()
     print("ALL PYTHON CHECKS PASSED")

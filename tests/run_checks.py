@@ -82,6 +82,11 @@ def check_extra_dependency_versions():
                 fail(f"Every EXTRA_DEPENDS entry in {os.path.relpath(path, ROOT)} must have a version constraint")
             if apk_dependencies and any(re.search(r"\((?:>=|<=|=|>|<)\s", dep) for dep in dependencies):
                 fail(f"APK EXTRA_DEPENDS in {os.path.relpath(path, ROOT)} must not separate the operator and version")
+            if apk_dependencies and any(
+                not re.fullmatch(r"[^,\s()]+\s+\((?:>=|<=|=|>|<)\d+(?:\.\d+)*(?:-r\d+)?\)", dep)
+                for dep in dependencies
+            ):
+                fail(f"APK EXTRA_DEPENDS in {os.path.relpath(path, ROOT)} must use valid numeric versions")
 
     print("OK: All EXTRA_DEPENDS entries have version constraints")
 

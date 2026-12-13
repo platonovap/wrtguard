@@ -92,10 +92,12 @@ assert(wg, 'common.js should export baseclass instance');
 // Check RU/EN parity & formatting
 wg.setLang('ru');
 assert.strictEqual(wg.formatDuration(3 * 3600 + 25 * 60), '3ч 25мин');
+assert.strictEqual(wg.formatDuration(30), '30сек');
 assert.strictEqual(wg.formatDateDisplay('2027-12-11'), '11.12.2027');
 
 wg.setLang('en');
 assert.strictEqual(wg.formatDuration(3 * 3600 + 25 * 60), '3h 25m');
+assert.strictEqual(wg.formatDuration(30), '30s');
 assert.strictEqual(wg.formatDateDisplay('2027-12-11'), '2027-12-11');
 
 // Validators

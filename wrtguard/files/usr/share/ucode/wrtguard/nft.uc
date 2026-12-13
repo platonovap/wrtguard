@@ -1,6 +1,6 @@
 'use strict';
 
-import { readfile, stat, unlink } from 'fs';
+import { lsdir, readfile, stat, unlink } from 'fs';
 import * as uci from 'uci';
 import {
 	DNSMASQ_CONF, DNSMASQ_DIR, DNS_CACHE_FILE, NFT_FILE, RAM_DIR,
@@ -180,24 +180,25 @@ function snapshot_existing_sets() {
 	return snap;
 };
 
-// Lightweight domain pre-resolution (bounded count per cycle, cached in RAM)
-export function resolve_domains_to_cache(domains_list, max_lookups) {
+// Lightweight domain pre-resolution (bounded count per cycle, accumulating in RAM)
+export function resolve_domains_to_cache(domains_list, max_lookups, stale_sec) {
 	let cache = read_json(DNS_CACHE_FILE, { domains: {} });
 	if (!cache.domains) cache.domains = {};
 	let now_ts = time();
-	let limit = max_lookups || 40;
+	let limit = max_lookups || 80;
+	let ttl_limit = (stale_sec != null && stale_sec > 0) ? stale_sec : 90;
 	let count = 0;
 
 	for (let dom in domains_list) {
 		let entry = cache.domains[dom];
-		if (entry && entry.ts && (now_ts - entry.ts) < 600)
+		if (entry && entry.ts && (now_ts - entry.ts) < ttl_limit)
 			continue;
 		if (count >= limit)
 			break;
 		count++;
 		let res = exec_capture('nslookup ' + dom + ' 127.0.0.1');
-		let v4 = [];
-		let v6 = [];
+		let v4 = (entry && type(entry.v4) === 'array') ? [...entry.v4] : [];
+		let v6 = (entry && type(entry.v6) === 'array') ? [...entry.v6] : [];
 		if (res.code == 0 && res.output) {
 			let after_name = false;
 			for (let line in split(res.output, '\n')) {
@@ -214,10 +215,11 @@ export function resolve_domains_to_cache(domains_list, max_lookups) {
 				}
 			}
 		}
+		if (length(v4) > 24) v4 = slice(v4, length(v4) - 24);
+		if (length(v6) > 24) v6 = slice(v6, length(v6) - 24);
 		cache.domains[dom] = { v4: v4, v6: v6, ts: now_ts };
 	}
 
-	// Also evaluate seen domains for regex matching if dnsmasq lease/log cache exists
 	ensure_dir(RAM_DIR);
 	write_json_atomic(DNS_CACHE_FILE, cache);
 	return cache;
@@ -268,33 +270,99 @@ function match_regex_domains(regexes, cache) {
 	return { v4: matched_v4, v6: matched_v6 };
 };
 
-function write_dnsmasq_dropin(dns_lines) {
-	let has_nftset = check_dnsmasq_nftset();
-	if (!has_nftset || length(dns_lines) == 0) {
-		if (stat(DNSMASQ_CONF)) {
-			unlink(DNSMASQ_CONF);
-			exec_capture('/etc/init.d/dnsmasq restart');
+function get_dnsmasq_conf_dirs(cursor) {
+	let dirs = [];
+	let add_dir = function(d) {
+		if (!d) return;
+		let clean = replace(trim('' + d), /\/+$/, '');
+		if (clean && !(clean in dirs)) push(dirs, clean);
+	};
+
+	// 1. Active generated dnsmasq configs in /var/etc (OpenWrt 24/25 uses /tmp/dnsmasq.<cfg>.d)
+	let var_files = lsdir('/var/etc');
+	if (var_files) {
+		for (let fn in var_files) {
+			if (!match(fn, /^dnsmasq\.conf\./)) continue;
+			let raw = readfile('/var/etc/' + fn);
+			if (!raw) continue;
+			for (let line in split(raw, '\n')) {
+				let t = trim(line);
+				let m = match(t, /^conf-dir=([^,]+)/);
+				if (m) add_dir(m[1]);
+			}
 		}
+	}
+
+	// 2. UCI dhcp.@dnsmasq[*].confdir
+	let c = cursor || uci.cursor();
+	c.load('dhcp');
+	let all_dhcp = c.get_all('dhcp') || {};
+	for (let k, sec in all_dhcp) {
+		if (sec['.type'] === 'dnsmasq' && sec.confdir)
+			add_dir(sec.confdir);
+	}
+
+	// 3. Existing /tmp/dnsmasq*.d directories
+	let tmp_entries = lsdir('/tmp');
+	if (tmp_entries) {
+		for (let dn in tmp_entries) {
+			if (!match(dn, /^dnsmasq(\.[^.]+)?\.d$/)) continue;
+			let full = '/tmp/' + dn;
+			if (lsdir(full) != null) add_dir(full);
+		}
+	}
+
+	if (length(dirs) == 0)
+		add_dir(DNSMASQ_DIR);
+	return dirs;
+};
+
+function remove_dnsmasq_dropins(dirs) {
+	let removed = false;
+	let check_dirs = [...(dirs || [])];
+	if (!(DNSMASQ_DIR in check_dirs)) push(check_dirs, DNSMASQ_DIR);
+	for (let dir in check_dirs) {
+		let p = dir + '/wrtguard.conf';
+		if (stat(p)) {
+			unlink(p);
+			removed = true;
+		}
+	}
+	return removed;
+};
+
+function write_dnsmasq_dropin(dns_lines, cursor) {
+	let has_nftset = check_dnsmasq_nftset();
+	let dirs = get_dnsmasq_conf_dirs(cursor);
+	if (!has_nftset || length(dns_lines) == 0) {
+		if (remove_dnsmasq_dropins(dirs))
+			exec_capture('/etc/init.d/dnsmasq restart');
 		return false;
 	}
 
 	let content = '# Managed by WrtGuard - do not edit manually\n' + join('\n', dns_lines) + '\n';
-	let existing = readfile(DNSMASQ_CONF);
-	if (existing === content)
+	let changed = false;
+	for (let dir in dirs) {
+		let path = dir + '/wrtguard.conf';
+		let existing = readfile(path);
+		if (existing !== content) {
+			ensure_dir(dir);
+			write_text_atomic(path, content);
+			changed = true;
+		}
+	}
+	if (!changed)
 		return true;
 
-	ensure_dir(DNSMASQ_DIR);
-	write_text_atomic(DNSMASQ_CONF, content);
+	log_info('nft', 'Updated dnsmasq nftset drop-in in ' + join(', ', dirs));
 	exec_capture('/etc/init.d/dnsmasq restart');
 	return true;
 };
 
 export function stop_firewall() {
 	exec_capture('nft delete table inet wrtguard');
-	if (stat(DNSMASQ_CONF)) {
-		unlink(DNSMASQ_CONF);
+	if (remove_dnsmasq_dropins(get_dnsmasq_conf_dirs()))
 		exec_capture('/etc/init.d/dnsmasq restart');
-	}
 	log_info('nft', 'Firewall rules stopped and table deleted');
 	return true;
 };
@@ -332,8 +400,16 @@ export function apply_firewall(opts) {
 
 	let existing_sets = snapshot_existing_sets();
 
-	// Collect all unique domains for dnsmasq nftset + cache pre-resolution
-	let all_domains = [...DOH_DOMAINS];
+function filter_host_ips(arr) {
+	let out = [];
+	for (let ip in (arr || [])) {
+		if (ip && index(ip, '/') < 0) push(out, ip);
+	}
+	return out;
+};
+
+	// Collect all unique domains for dnsmasq nftset + cache pre-resolution (rule domains FIRST!)
+	let all_domains = [];
 	let expanded_rules = [];
 
 	for (let rule in rules) {
@@ -352,8 +428,11 @@ export function apply_firewall(opts) {
 			sid: sanitize_id(rule.id)
 		});
 	}
+	for (let dd in DOH_DOMAINS) {
+		if (!(dd in all_domains)) push(all_domains, dd);
+	}
 
-	let dns_cache = resolve_domains_to_cache(all_domains, o.quick ? 20 : 80);
+	let dns_cache = resolve_domains_to_cache(all_domains, o.quick ? 40 : 140, 90);
 
 	// Build nftables script
 	let lines = [];
@@ -380,30 +459,26 @@ export function apply_firewall(opts) {
 	push(lines, '\t\telements = { ::1, fe80::/10, fc00::/7, ff00::/8 }');
 	push(lines, '\t}');
 
-	// DoH resolver sets
-	let doh_v4_elems = [...DOH_IPV4];
-	let doh_v6_elems = [...DOH_IPV6];
+	// DoH resolver sets (keep plain host sets without flags interval for full dnsmasq nftset compatibility)
+	let doh_v4_elems = filter_host_ips(DOH_IPV4);
+	let doh_v6_elems = filter_host_ips(DOH_IPV6);
 	for (let d in DOH_DOMAINS) {
 		let ce = dns_cache.domains[d];
 		if (ce) {
-			doh_v4_elems = merge_unique(doh_v4_elems, ce.v4);
-			doh_v6_elems = merge_unique(doh_v6_elems, ce.v6);
+			doh_v4_elems = merge_unique(doh_v4_elems, filter_host_ips(ce.v4));
+			doh_v6_elems = merge_unique(doh_v6_elems, filter_host_ips(ce.v6));
 		}
 	}
-	doh_v4_elems = merge_unique(doh_v4_elems, existing_sets['doh_v4']);
-	doh_v6_elems = merge_unique(doh_v6_elems, existing_sets['doh_v6']);
+	doh_v4_elems = merge_unique(doh_v4_elems, filter_host_ips(existing_sets['doh_v4']));
+	doh_v6_elems = merge_unique(doh_v6_elems, filter_host_ips(existing_sets['doh_v6']));
 
 	push(lines, '\tset doh_v4 {');
 	push(lines, '\t\ttype ipv4_addr');
-	push(lines, '\t\tflags interval');
-	push(lines, '\t\tauto-merge');
 	if (length(doh_v4_elems) > 0) push(lines, '\t\t' + fmt_set_elems(doh_v4_elems));
 	push(lines, '\t}');
 
 	push(lines, '\tset doh_v6 {');
 	push(lines, '\t\ttype ipv6_addr');
-	push(lines, '\t\tflags interval');
-	push(lines, '\t\tauto-merge');
 	if (length(doh_v6_elems) > 0) push(lines, '\t\t' + fmt_set_elems(doh_v6_elems));
 	push(lines, '\t}');
 
@@ -490,17 +565,22 @@ export function apply_firewall(opts) {
 		}
 
 		let is_full = (r.rule_type === 'full_block' || st.status === 'emergency');
+		let has_dyn_dst = (length(c.domains) > 0 || length(c.regexes) > 0);
+		let has_cidr_v4 = (length(c.ips_v4) > 0);
+		let has_cidr_v6 = (length(c.ips_v6) > 0);
 
 		let dst_v4_set = 'dst_' + sid + '_v4';
 		let dst_v6_set = 'dst_' + sid + '_v6';
+		let dst_cidr_v4_set = 'dst_cidr_' + sid + '_v4';
+		let dst_cidr_v6_set = 'dst_cidr_' + sid + '_v6';
 
-		let resolved_v4 = [...c.ips_v4];
-		let resolved_v6 = [...c.ips_v6];
+		let resolved_v4 = [];
+		let resolved_v6 = [];
 		for (let dom in c.domains) {
 			let ce = dns_cache.domains[dom];
 			if (ce) {
-				resolved_v4 = merge_unique(resolved_v4, ce.v4);
-				resolved_v6 = merge_unique(resolved_v6, ce.v6);
+				resolved_v4 = merge_unique(resolved_v4, filter_host_ips(ce.v4));
+				resolved_v6 = merge_unique(resolved_v6, filter_host_ips(ce.v6));
 			}
 			if (!is_full) {
 				if (!domain_targets[dom]) domain_targets[dom] = [];
@@ -510,25 +590,38 @@ export function apply_firewall(opts) {
 		}
 		if (length(c.regexes) > 0) {
 			let rxm = match_regex_domains(c.regexes, dns_cache);
-			resolved_v4 = merge_unique(resolved_v4, rxm.v4);
-			resolved_v6 = merge_unique(resolved_v6, rxm.v6);
+			resolved_v4 = merge_unique(resolved_v4, filter_host_ips(rxm.v4));
+			resolved_v6 = merge_unique(resolved_v6, filter_host_ips(rxm.v6));
 		}
-		resolved_v4 = merge_unique(resolved_v4, existing_sets[dst_v4_set]);
-		resolved_v6 = merge_unique(resolved_v6, existing_sets[dst_v6_set]);
+		resolved_v4 = merge_unique(resolved_v4, filter_host_ips(existing_sets[dst_v4_set]));
+		resolved_v6 = merge_unique(resolved_v6, filter_host_ips(existing_sets[dst_v6_set]));
 
-		if (!is_full) {
+		if (!is_full && has_dyn_dst) {
+			// Dynamic host sets (no flags interval so dnsmasq nftset works reliably)
 			push(lines, '\tset ' + dst_v4_set + ' {');
 			push(lines, '\t\ttype ipv4_addr');
-			push(lines, '\t\tflags interval');
-			push(lines, '\t\tauto-merge');
 			if (length(resolved_v4) > 0) push(lines, '\t\t' + fmt_set_elems(resolved_v4));
 			push(lines, '\t}');
 
 			push(lines, '\tset ' + dst_v6_set + ' {');
 			push(lines, '\t\ttype ipv6_addr');
+			if (length(resolved_v6) > 0) push(lines, '\t\t' + fmt_set_elems(resolved_v6));
+			push(lines, '\t}');
+		}
+		if (!is_full && has_cidr_v4) {
+			push(lines, '\tset ' + dst_cidr_v4_set + ' {');
+			push(lines, '\t\ttype ipv4_addr');
 			push(lines, '\t\tflags interval');
 			push(lines, '\t\tauto-merge');
-			if (length(resolved_v6) > 0) push(lines, '\t\t' + fmt_set_elems(resolved_v6));
+			push(lines, '\t\t' + fmt_set_elems(c.ips_v4));
+			push(lines, '\t}');
+		}
+		if (!is_full && has_cidr_v6) {
+			push(lines, '\tset ' + dst_cidr_v6_set + ' {');
+			push(lines, '\t\ttype ipv6_addr');
+			push(lines, '\t\tflags interval');
+			push(lines, '\t\tauto-merge');
+			push(lines, '\t\t' + fmt_set_elems(c.ips_v6));
 			push(lines, '\t}');
 		}
 
@@ -550,12 +643,14 @@ export function apply_firewall(opts) {
 					if (sp.family === 'any' || sp.family === 'v6')
 						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' meta nfproto ipv6 jump full_block_v6 comment "wg_blk:' + r.id + '"');
 				} else {
-					if ((sp.family === 'any' || sp.family === 'v4') && (length(c.domains) > 0 || length(c.regexes) > 0 || length(c.ips_v4) > 0 || length(c.presets) > 0)) {
+					if ((sp.family === 'any' || sp.family === 'v4') && has_dyn_dst)
 						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_v4_set + ' counter drop comment "wg_blk:' + r.id + '"');
-					}
-					if ((sp.family === 'any' || sp.family === 'v6') && (length(c.domains) > 0 || length(c.regexes) > 0 || length(c.ips_v6) > 0 || length(c.presets) > 0)) {
+					if ((sp.family === 'any' || sp.family === 'v4') && has_cidr_v4)
+						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_cidr_v4_set + ' counter drop comment "wg_blk:' + r.id + '"');
+					if ((sp.family === 'any' || sp.family === 'v6') && has_dyn_dst)
 						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_v6_set + ' counter drop comment "wg_blk:' + r.id + '"');
-					}
+					if ((sp.family === 'any' || sp.family === 'v6') && has_cidr_v6)
+						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_cidr_v6_set + ' counter drop comment "wg_blk:' + r.id + '"');
 					for (let pt in c.ports) {
 						let pexpr = (pt.start == pt.end) ? ('' + pt.start) : sprintf('%d-%d', pt.start, pt.end);
 						if (pt.proto === 'tcp' || pt.proto === 'both' || pt.proto === 'any')
@@ -569,10 +664,14 @@ export function apply_firewall(opts) {
 				if (is_full) {
 					push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' counter drop comment "wg_fwd:' + r.id + '"');
 				} else {
-					if (fp.family === 'any' || fp.family === 'v4')
+					if ((fp.family === 'any' || fp.family === 'v4') && has_dyn_dst)
 						push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' ip daddr @' + dst_v4_set + ' counter drop comment "wg_fwd:' + r.id + '"');
-					if (fp.family === 'any' || fp.family === 'v6')
+					if ((fp.family === 'any' || fp.family === 'v4') && has_cidr_v4)
+						push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' ip daddr @' + dst_cidr_v4_set + ' counter drop comment "wg_fwd:' + r.id + '"');
+					if ((fp.family === 'any' || fp.family === 'v6') && has_dyn_dst)
 						push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' ip6 daddr @' + dst_v6_set + ' counter drop comment "wg_fwd:' + r.id + '"');
+					if ((fp.family === 'any' || fp.family === 'v6') && has_cidr_v6)
+						push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' ip6 daddr @' + dst_cidr_v6_set + ' counter drop comment "wg_fwd:' + r.id + '"');
 				}
 			}
 		} else {
@@ -584,13 +683,24 @@ export function apply_firewall(opts) {
 					if (sp.family === 'any' || sp.family === 'v6')
 						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr != @local_nets_v6 counter comment "wg_acct:' + r.id + '"');
 				} else {
-					if (sp.family === 'any' || sp.family === 'v4')
+					if ((sp.family === 'any' || sp.family === 'v4') && has_dyn_dst)
 						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_v4_set + ' counter comment "wg_acct:' + r.id + '"');
-					if (sp.family === 'any' || sp.family === 'v6')
+					if ((sp.family === 'any' || sp.family === 'v4') && has_cidr_v4)
+						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_cidr_v4_set + ' counter comment "wg_acct:' + r.id + '"');
+					if ((sp.family === 'any' || sp.family === 'v6') && has_dyn_dst)
 						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_v6_set + ' counter comment "wg_acct:' + r.id + '"');
+					if ((sp.family === 'any' || sp.family === 'v6') && has_cidr_v6)
+						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_cidr_v6_set + ' counter comment "wg_acct:' + r.id + '"');
 				}
 			}
 		}
+	}
+
+	// Per-device general internet accounting counters in acct_guard (never affects rule quotas)
+	for (let dev in devices) {
+		if (!dev || !dev.mac) continue;
+		push(acct_rules, '\t\tiifname @lan_ifaces ether saddr ' + dev.mac + ' ip daddr != @local_nets_v4 counter comment "wg_dev:' + dev.mac + '"');
+		push(acct_rules, '\t\tiifname @lan_ifaces ether saddr ' + dev.mac + ' ip6 daddr != @local_nets_v6 counter comment "wg_dev:' + dev.mac + '"');
 	}
 
 	// Emit helper sets for DNS / DoH / DoT / QUIC anti-bypass
@@ -728,7 +838,7 @@ export function apply_firewall(opts) {
 		push(dns_lines, 'nftset=/' + dk + '/' + join(',', unique_sets));
 	}
 
-	write_dnsmasq_dropin(dns_lines);
+	write_dnsmasq_dropin(dns_lines, cursor);
 	log_info('nft', sprintf('Applied firewall ruleset (%d active rules, quick=%s)', length(expanded_rules), o.quick ? 'true' : 'false'));
 
 	return {
@@ -739,28 +849,136 @@ export function apply_firewall(opts) {
 	};
 };
 
-// Read per-rule counters from chain acct_guard
-export function read_acct_counters() {
-	let res = exec_capture('nft -j list chain inet wrtguard acct_guard');
-	let counters = {};
+// Incrementally refresh dynamic DNS nftsets without tearing down table or restarting dnsmasq
+export function refresh_dns_elements(cursor, max_lookups) {
+	let c = cursor || uci.cursor();
+	c.load('wrtguard');
+	let cfg = c.get_all('wrtguard', 'settings') || {};
+	if (!to_bool(cfg.enabled, true))
+		return 0;
+
+	let presets_data = list_presets(c);
+	let rules = load_rules(c);
+	let rt = load_runtime();
+	let now_ts = time();
+
+	let all_domains = [];
+	let active_rules = [];
+	for (let rule in rules) {
+		if (!rule.enabled) continue;
+		let content = expand_rule_content(rule, presets_data.map);
+		let st = evaluate_rule_state(rule, rt.rules[rule.id], now_ts);
+		let is_full = (rule.rule_type === 'full_block' || st.status === 'emergency');
+		if (!is_full && (length(content.domains) > 0 || length(content.regexes) > 0)) {
+			push(active_rules, {
+				sid: sanitize_id(rule.id),
+				content: content
+			});
+			for (let d in content.domains) {
+				if (!(d in all_domains)) push(all_domains, d);
+			}
+		}
+	}
+	if (length(active_rules) == 0)
+		return 0;
+	for (let dd in DOH_DOMAINS) {
+		if (!(dd in all_domains)) push(all_domains, dd);
+	}
+
+	let dns_cache = resolve_domains_to_cache(all_domains, max_lookups || 20, 60);
+	let existing_sets = snapshot_existing_sets();
+	let batch = [];
+
+	let queue_diff = function(set_name, candidate_ips) {
+		if (!existing_sets[set_name] && !(set_name in ['doh_v4', 'doh_v6'])) {
+			// Still attempt add if set exists with 0 elements (nft -j omits elem key when empty)
+		}
+		let cur = {};
+		for (let ip in (existing_sets[set_name] || [])) cur[ip] = true;
+		let add = [];
+		for (let ip in filter_host_ips(candidate_ips)) {
+			if (!cur[ip]) {
+				cur[ip] = true;
+				push(add, ip);
+			}
+		}
+		if (length(add) > 0)
+			push(batch, 'add element inet wrtguard ' + set_name + ' { ' + join(', ', add) + ' }');
+		return length(add);
+	};
+
+	let added_total = 0;
+	let doh_c4 = [];
+	let doh_c6 = [];
+	for (let dd in DOH_DOMAINS) {
+		let ce = dns_cache.domains[dd];
+		if (ce) {
+			doh_c4 = merge_unique(doh_c4, ce.v4);
+			doh_c6 = merge_unique(doh_c6, ce.v6);
+		}
+	}
+	added_total += queue_diff('doh_v4', doh_c4);
+	added_total += queue_diff('doh_v6', doh_c6);
+
+	for (let ar in active_rules) {
+		let v4 = [];
+		let v6 = [];
+		for (let dom in ar.content.domains) {
+			let ce = dns_cache.domains[dom];
+			if (ce) {
+				v4 = merge_unique(v4, ce.v4);
+				v6 = merge_unique(v6, ce.v6);
+			}
+		}
+		if (length(ar.content.regexes) > 0) {
+			let rxm = match_regex_domains(ar.content.regexes, dns_cache);
+			v4 = merge_unique(v4, rxm.v4);
+			v6 = merge_unique(v6, rxm.v6);
+		}
+		added_total += queue_diff('dst_' + ar.sid + '_v4', v4);
+		added_total += queue_diff('dst_' + ar.sid + '_v6', v6);
+	}
+
+	if (length(batch) > 0) {
+		let dyn_file = RAM_DIR + '/dyn_elems.nft';
+		ensure_dir(RAM_DIR);
+		write_text_atomic(dyn_file, join('\n', batch) + '\n');
+		let res = exec_capture('nft -f ' + dyn_file);
+		if (res.code == 0)
+			log_debug('nft', sprintf('Refreshed %d dynamic DNS IP elements', added_total));
+	}
+	return added_total;
+};
+
+function read_chain_counters(chain_name, prefixes) {
+	let out = {};
+	for (let p in prefixes) out[p] = {};
+	let res = exec_capture('nft -j list chain inet wrtguard ' + chain_name);
 	if (res.code != 0 || !res.output)
-		return counters;
+		return out;
 	let doc;
 	try {
 		doc = json(res.output);
 	} catch (e) {
-		return counters;
+		return out;
 	}
 	if (!doc || type(doc.nftables) !== 'array')
-		return counters;
+		return out;
 
 	for (let item in doc.nftables) {
 		if (!item || !item.rule) continue;
 		let r = item.rule;
 		let cmt = r.comment || '';
-		let m = match(cmt, /^wg_acct:(.+)$/);
-		if (!m) continue;
-		let rid = m[1];
+		let matched_prefix = null;
+		for (let p in prefixes) {
+			if (substr(cmt, 0, length(p)) === p) {
+				matched_prefix = p;
+				break;
+			}
+		}
+		if (!matched_prefix) continue;
+		let key = substr(cmt, length(matched_prefix));
+		if (!key) continue;
 		let pkts = 0;
 		let bytes = 0;
 		for (let ex in (r.expr || [])) {
@@ -769,12 +987,32 @@ export function read_acct_counters() {
 				bytes += int(ex.counter.bytes || 0);
 			}
 		}
-		if (!counters[rid])
-			counters[rid] = { packets: 0, bytes: 0 };
-		counters[rid].packets += pkts;
-		counters[rid].bytes += bytes;
+		let bucket = out[matched_prefix];
+		if (!bucket[key])
+			bucket[key] = { packets: 0, bytes: 0 };
+		bucket[key].packets += pkts;
+		bucket[key].bytes += bytes;
 	}
-	return counters;
+	return out;
+};
+
+// Read per-rule allowed counters and per-device general counters from chain acct_guard
+export function read_acct_snapshot() {
+	let res = read_chain_counters('acct_guard', ['wg_acct:', 'wg_dev:']);
+	return {
+		rules: res['wg_acct:'] || {},
+		devices: res['wg_dev:'] || {}
+	};
+};
+
+export function read_acct_counters() {
+	return read_acct_snapshot().rules;
+};
+
+// Read per-rule blocked counters from chain prerouting_guard
+export function read_blk_counters() {
+	let res = read_chain_counters('prerouting_guard', ['wg_blk:']);
+	return res['wg_blk:'] || {};
 };
 
 export function detect_environment() {

@@ -139,7 +139,8 @@ return view.extend({
 					E('span', {}, wg.t('nft_table') + ': ' + (env.wrtguard_table_active ? wg.t('yes') : wg.t('no'))),
 					E('span', {}, wg.t('dnsmasq_nftset') + ': ' + (env.dnsmasq_nftset ? wg.t('yes') : wg.t('no'))),
 					E('span', {}, wg.t('forkop_detected') + ': ' + (env.forkop_detected ? wg.t('yes') : wg.t('no')))
-				])
+				]),
+				(!env.dnsmasq_nftset) ? E('div', { 'class': 'wg-card-sub', 'style': 'margin-top:6px;' }, wg.t('dnsmasq_nftset_hint')) : E('span')
 			]),
 
 			E('div', { 'class': 'wg-form-grid' }, [

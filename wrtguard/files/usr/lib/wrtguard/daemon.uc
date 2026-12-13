@@ -6,10 +6,11 @@ import {
 	RAM_DIR, STATS_DIR, STATE_DIR,
 	ensure_dir, get_settings, today_str
 } from 'wrtguard.common';
-import { apply_firewall, load_rules, read_acct_counters, stop_firewall } from 'wrtguard.nft';
+import { apply_firewall, load_rules, read_acct_snapshot, read_blk_counters, refresh_dns_elements, stop_firewall } from 'wrtguard.nft';
+import { discover_devices } from 'wrtguard.devices';
 import {
 	evaluate_rule_state, flush_to_flash, handle_midnight_rollover,
-	load_live_stats, load_runtime, record_activity, save_live_stats, save_runtime
+	load_live_stats, load_runtime, record_activity, record_device_activity, save_live_stats, save_runtime
 } from 'wrtguard.stats';
 import { log_debug, log_error, log_info, log_warn } from 'wrtguard.logger';
 
@@ -25,8 +26,22 @@ ensure_dir(STATS_DIR);
 ensure_dir(STATE_DIR);
 
 let prev_counters = {};
+let prev_blk_counters = {};
+let prev_dev_counters = {};
 let last_blocking = {};
 let last_tick = time();
+let last_dns_refresh = 0;
+
+function calc_delta(cur, prev) {
+	if (!cur) return { packets: 0, bytes: 0 };
+	if (prev && cur.packets >= prev.packets && cur.bytes >= prev.bytes) {
+		return {
+			packets: cur.packets - prev.packets,
+			bytes: cur.bytes - prev.bytes
+		};
+	}
+	return { packets: cur.packets, bytes: cur.bytes };
+};
 
 function pick_service_label(rule) {
 	if (rule.presets && length(rule.presets) > 0)
@@ -88,9 +103,12 @@ while (running) {
 			rt = load_runtime();
 			last_blocking = sync_blocking_map(rules, rt, now_ts);
 			prev_counters = {};
+			prev_blk_counters = {};
+			prev_dev_counters = {};
 		}
 		need_reload = false;
 		last_tick = now_ts;
+		last_dns_refresh = now_ts;
 		continue;
 	}
 
@@ -110,31 +128,32 @@ while (running) {
 	handle_midnight_rollover(rt, st, settings.stats_retention_days, settings.stats_max_kb);
 
 	let rules = load_rules(cursor);
-	let cur_counters = read_acct_counters();
+	let acct_snap = read_acct_snapshot();
+	let cur_counters = acct_snap.rules || {};
+	let cur_dev_counters = acct_snap.devices || {};
+	let cur_blk_counters = read_blk_counters();
 	let state_changed = false;
+	let step_sec = (elapsed > 0 && elapsed <= poll_sec * 3) ? elapsed : poll_sec;
 
 	for (let r in rules) {
 		if (!r.enabled) continue;
 
 		let c_cur = cur_counters[r.id];
-		let c_prev = prev_counters[r.id];
-		let d_pkts = 0;
-		let d_bytes = 0;
-
 		if (c_cur) {
-			if (c_prev && c_cur.packets >= c_prev.packets && c_cur.bytes >= c_prev.bytes) {
-				d_pkts = c_cur.packets - c_prev.packets;
-				d_bytes = c_cur.bytes - c_prev.bytes;
-			} else {
-				d_pkts = c_cur.packets;
-				d_bytes = c_cur.bytes;
-			}
+			let d = calc_delta(c_cur, prev_counters[r.id]);
 			prev_counters[r.id] = { packets: c_cur.packets, bytes: c_cur.bytes };
+			if (d.packets >= settings.activity_min_packets || d.bytes >= settings.activity_min_bytes)
+				record_activity(rt, st, r, pick_device_label(r), pick_service_label(r), step_sec);
 		}
 
-		if (d_pkts >= settings.activity_min_packets || d_bytes >= settings.activity_min_bytes) {
-			let step_sec = (elapsed > 0 && elapsed <= poll_sec * 3) ? elapsed : poll_sec;
-			record_activity(rt, st, r, pick_device_label(r), pick_service_label(r), step_sec);
+		let b_cur = cur_blk_counters[r.id];
+		if (b_cur) {
+			let bd = calc_delta(b_cur, prev_blk_counters[r.id]);
+			prev_blk_counters[r.id] = { packets: b_cur.packets, bytes: b_cur.bytes };
+			if (bd.packets >= 2) {
+				let blk_tag = (settings.lang === 'en') ? ' [blocked]' : ' [блок]';
+				record_device_activity(st, pick_device_label(r), pick_service_label(r) + blk_tag, step_sec);
+			}
 		}
 
 		let eval_st = evaluate_rule_state(r, rt.rules[r.id], now_ts);
@@ -146,12 +165,35 @@ while (running) {
 		last_blocking[r.id] = eval_st.blocking;
 	}
 
+	// Track general internet activity per discovered LAN/Wi-Fi device
+	if (length(keys(cur_dev_counters)) > 0) {
+		let devs = discover_devices(cursor);
+		let dev_names = {};
+		for (let dv in devs) {
+			if (dv && dv.mac) dev_names[lc(dv.mac)] = dv.display_name || dv.hostname || dv.mac;
+		}
+		let gen_svc = (settings.lang === 'en') ? 'Internet (total)' : 'Интернет (всего)';
+		for (let mac, d_cur in cur_dev_counters) {
+			let dd = calc_delta(d_cur, prev_dev_counters[mac]);
+			prev_dev_counters[mac] = { packets: d_cur.packets, bytes: d_cur.bytes };
+			if (dd.packets >= settings.activity_min_packets || dd.bytes >= settings.activity_min_bytes) {
+				let d_label = dev_names[lc(mac)] || mac;
+				record_device_activity(st, d_label, gen_svc, step_sec);
+			}
+		}
+	}
+
 	save_runtime(rt);
 	save_live_stats(st, settings.stats_max_kb);
 
 	if (state_changed) {
 		apply_firewall({ quick: true });
 		prev_counters = {};
+		prev_blk_counters = {};
+		prev_dev_counters = {};
+	} else if ((now_ts - last_dns_refresh) >= 60) {
+		refresh_dns_elements(cursor, 20);
+		last_dns_refresh = now_ts;
 	}
 
 	let flush_sec = ((settings.flush_interval > 0) ? settings.flush_interval : 15) * 60;

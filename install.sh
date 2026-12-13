@@ -200,11 +200,15 @@ stop_and_clean_runtime() {
 	if command -v nft >/dev/null 2>&1; then
 		nft delete table inet wrtguard >/dev/null 2>&1 || true
 	fi
-	if [ -f /tmp/dnsmasq.d/wrtguard.conf ]; then
-		rm -f /tmp/dnsmasq.d/wrtguard.conf
-		if [ -x /etc/init.d/dnsmasq ]; then
-			/etc/init.d/dnsmasq restart >/dev/null 2>&1 || true
+	dnsmasq_cleaned=0
+	for conf_f in /tmp/dnsmasq.d/wrtguard.conf /tmp/dnsmasq.*.d/wrtguard.conf; do
+		if [ -f "$conf_f" ]; then
+			rm -f "$conf_f"
+			dnsmasq_cleaned=1
 		fi
+	done
+	if [ "$dnsmasq_cleaned" -eq 1 ] && [ -x /etc/init.d/dnsmasq ]; then
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1 || true
 	fi
 	rm -rf /tmp/wrtguard
 }

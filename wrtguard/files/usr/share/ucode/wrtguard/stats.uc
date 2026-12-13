@@ -328,6 +328,18 @@ export function add_bonus_minutes(rule_id, minutes) {
 	return rt.rules[rule_id].bonus_until;
 };
 
+export function record_device_activity(st, device_label, service_label, delta_sec) {
+	if (!st) return;
+	if (!st.entries) st.entries = {};
+	let dev_key = device_label || 'unknown';
+	let svc_key = service_label || 'Internet';
+	if (!st.entries[dev_key])
+		st.entries[dev_key] = {};
+	if (!st.entries[dev_key][svc_key])
+		st.entries[dev_key][svc_key] = 0;
+	st.entries[dev_key][svc_key] += delta_sec;
+};
+
 export function record_activity(rt, st, rule, device_label, service_label, delta_sec) {
 	let id = rule.id;
 	if (!rt.rules[id])
@@ -335,13 +347,7 @@ export function record_activity(rt, st, rule, device_label, service_label, delta
 	rt.rules[id].used_sec = (rt.rules[id].used_sec || 0) + delta_sec;
 	rt.rules[id].last_active_ts = time();
 
-	let dev_key = device_label || 'unknown';
-	let svc_key = service_label || rule.name || id;
-	if (!st.entries[dev_key])
-		st.entries[dev_key] = {};
-	if (!st.entries[dev_key][svc_key])
-		st.entries[dev_key][svc_key] = 0;
-	st.entries[dev_key][svc_key] += delta_sec;
+	record_device_activity(st, device_label, service_label || rule.name || id, delta_sec);
 };
 
 function parse_week_key(date_str) {

@@ -393,7 +393,7 @@ return view.extend({
 							E('th', {}, wg.t('rule_name')),
 							E('th', {}, wg.t('col_device')),
 							E('th', {}, wg.t('rule_type')),
-							E('th', {}, 'Status'),
+							E('th', {}, wg.t('col_status')),
 							E('th', {}, '')
 						])
 					]),

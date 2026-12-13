@@ -4,15 +4,15 @@ import * as uci from 'uci';
 import { split_list } from 'wrtguard.common';
 
 export const DOH_IPV4 = [
-	'1.1.1.1', '1.0.0.1',
+	'1.1.1.1', '1.0.0.1', '104.16.248.249', '104.16.249.249',
 	'8.8.8.8', '8.8.4.4',
 	'9.9.9.9', '149.112.112.112',
 	'94.140.14.14', '94.140.15.15',
-	'208.67.222.222', '208.67.220.220',
+	'208.67.222.222', '208.67.220.220', '208.67.222.123', '208.67.220.123',
 	'77.88.8.8', '77.88.8.1', '77.88.8.88', '77.88.8.2',
-	'45.90.28.0', '45.90.30.0',
-	'185.228.168.9', '185.228.169.9',
-	'76.76.2.0', '76.76.10.0'
+	'45.90.28.0', '45.90.28.1', '45.90.30.0', '45.90.30.1',
+	'185.228.168.9', '185.228.169.9', '185.228.168.168', '185.228.169.168',
+	'76.76.2.0', '76.76.10.0', '185.222.222.222', '45.11.45.11', '194.242.2.2'
 ];
 
 export const DOH_IPV6 = [
@@ -43,11 +43,16 @@ const BUILTIN_CATEGORIES = [
 		desc_ru: 'YouTube, TikTok, Twitch, VK Video, Rutube, Netflix и видеоплатформы',
 		desc_en: 'YouTube, TikTok, Twitch, VK Video, Rutube, Netflix and streaming services',
 		domains: [
-			'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'youtubekids.com',
-			'googlevideo.com', 'ytimg.com', 'ggpht.com', 'yt3.ggpht.com', 'yt4.ggpht.com',
-			'youtubei.googleapis.com', 'youtube.googleapis.com', 'youtube-nocookie.com',
-			'yt3.googleusercontent.com', 'gvt1.com', 'gvt2.com',
-			'wide-youtube.l.google.com', 'redirector.googlevideo.com',
+			'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
+			'tv.youtube.com', 'kids.youtube.com', 'studio.youtube.com', 'accounts.youtube.com',
+			'youtu.be', 'youtubekids.com', 'youtube-nocookie.com',
+			'googlevideo.com', 'redirector.googlevideo.com', 'manifest.googlevideo.com',
+			'ytimg.com', 'i.ytimg.com', 's.ytimg.com', 'i9.ytimg.com',
+			'ggpht.com', 'yt3.ggpht.com', 'yt4.ggpht.com', 'yt3.googleusercontent.com',
+			'youtubei.googleapis.com', 'youtube.googleapis.com', 'youtubeembeddedplayer.googleapis.com', 'jnn-pa.googleapis.com',
+			'gvt1.com', 'gvt2.com',
+			'wide-youtube.l.google.com', 'youtube-ui.l.google.com', 'youtube.l.google.com',
+			'ytstatic.l.google.com', 'ytimg.l.google.com',
 			'suggestqueries.google.com', 'suggestqueries-clients6.google.com',
 			'tiktok.com', 'tiktokv.com', 'tiktokcdn.com', 'musical.ly', 'byteoversea.com',
 			'twitch.tv', 'ttvnw.net', 'jtvnw.net',

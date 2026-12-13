@@ -201,7 +201,9 @@ var DICT = {
 		log_empty: 'Записей в журнале пока нет.',
 		log_size: 'Размер',
 		flush_now: 'Сбросить на Flash',
-		flushed_ok: 'Статистика сохранена на Flash'
+		flushed_ok: 'Статистика сохранена на Flash',
+		col_status: 'Статус',
+		dnsmasq_nftset_hint: 'Рекомендуется установить dnsmasq-full для мгновенной блокировки доменов (nftset).'
 	},
 	en: {
 		app_title: 'WrtGuard — Parental Control',
@@ -365,16 +367,40 @@ var DICT = {
 		log_empty: 'No log entries yet.',
 		log_size: 'Size',
 		flush_now: 'Flush to Flash',
-		flushed_ok: 'Statistics flushed to flash'
+		flushed_ok: 'Statistics flushed to flash',
+		col_status: 'Status',
+		dnsmasq_nftset_hint: 'Install dnsmasq-full for instant domain blocking (nftset support).'
 	}
 };
 
 return baseclass.extend({
 	lang: (typeof L !== 'undefined' && L.env && L.env.lang === 'en') ? 'en' : 'ru',
+	_tabObserver: null,
+	_tabTimer: null,
 
 	setLang: function(l) {
 		this.lang = (l === 'en') ? 'en' : 'ru';
+		this.scheduleTabTranslation();
+	},
+
+	scheduleTabTranslation: function() {
+		var self = this;
 		this.translateTabs();
+		if (typeof setTimeout === 'function') {
+			setTimeout(function() { self.translateTabs(); }, 0);
+			setTimeout(function() { self.translateTabs(); }, 150);
+			setTimeout(function() { self.translateTabs(); }, 500);
+		}
+		if (!this._tabObserver && typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.body) {
+			this._tabObserver = new MutationObserver(function() {
+				if (self._tabTimer) return;
+				self._tabTimer = setTimeout(function() {
+					self._tabTimer = null;
+					self.translateTabs();
+				}, 50);
+			});
+			this._tabObserver.observe(document.body, { childList: true, subtree: true });
+		}
 	},
 
 	translateTabs: function() {
@@ -395,10 +421,26 @@ return baseclass.extend({
 			'Настройки и обновление': 'Settings & Update'
 		};
 		var tbl = (this.lang === 'en') ? mapEn : mapRu;
-		var nodes = document.querySelectorAll('.tabs a, .nav-tabs a, .nav a, .menu a');
+		var nodes = document.querySelectorAll('#tabmenu a, #mainmenu a, .tabs a, .tabmenu a, .cbi-tabmenu a, .nav-tabs a, .nav a, .menu a, .slide-menu a, nav a');
 		for (var i = 0; i < nodes.length; i++) {
-			var txt = (nodes[i].textContent || '').trim();
-			if (tbl[txt]) nodes[i].textContent = tbl[txt];
+			var el = nodes[i];
+			var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+			var repl = tbl[txt];
+			if (!repl) continue;
+			if (!el.children || el.children.length === 0) {
+				el.textContent = repl;
+			} else {
+				for (var c = 0; c < el.childNodes.length; c++) {
+					var cn = el.childNodes[c];
+					if (cn && cn.nodeType === 3) {
+						var ctxt = (cn.nodeValue || '').replace(/\s+/g, ' ').trim();
+						if (tbl[ctxt]) {
+							cn.nodeValue = cn.nodeValue.replace(ctxt, tbl[ctxt]);
+							break;
+						}
+					}
+				}
+			}
 		}
 	},
 
@@ -449,10 +491,12 @@ return baseclass.extend({
 		var m = Math.floor((s % 3600) / 60);
 		if (this.lang === 'en') {
 			if (h > 0) return h + 'h ' + m + 'm';
-			return m + 'm';
+			if (m > 0 || s === 0) return m + 'm';
+			return s + 's';
 		}
 		if (h > 0) return h + 'ч ' + m + 'мин';
-		return m + 'мин';
+		if (m > 0 || s === 0) return m + 'мин';
+		return s + 'сек';
 	},
 
 	formatDateDisplay: function(iso) {

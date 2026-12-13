@@ -104,8 +104,8 @@ EOF
 make defconfig >/dev/null 2>&1 || true
 
 echo "==> Compiling wrtguard & luci-app-wrtguard v${PKG_VER} for OpenWrt ${OPENWRT_VER}..."
-make package/wrtguard/compile PKG_VERSION="$PKG_VER" V=s
-make package/luci-app-wrtguard/compile PKG_VERSION="$PKG_VER" V=s
+make package/wrtguard/compile WRTGUARD_PKG_VERSION="$PKG_VER" V=s
+make package/luci-app-wrtguard/compile WRTGUARD_PKG_VERSION="$PKG_VER" V=s
 
 echo "==> Collecting built packages..."
 find bin/packages -type f \( -name 'wrtguard*.ipk' -o -name 'luci-app-wrtguard*.ipk' -o -name 'luci-i18n-wrtguard*.ipk' -o -name 'wrtguard*.apk' -o -name 'luci-app-wrtguard*.apk' -o -name 'luci-i18n-wrtguard*.apk' \) -exec cp -v -t "$OUT_DIR" -- {} +

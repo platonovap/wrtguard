@@ -1,7 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=wrtguard
-PKG_VERSION:=1.0.0
+WRTGUARD_PKG_VERSION?=1.0.0
+PKG_VERSION:=$(WRTGUARD_PKG_VERSION)
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=platonovap <https://github.com/platonovap/wrtguard>

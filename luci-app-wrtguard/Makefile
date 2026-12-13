@@ -1,7 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wrtguard
-PKG_VERSION:=1.0.0
+WRTGUARD_PKG_VERSION?=1.0.0
+PKG_VERSION:=$(WRTGUARD_PKG_VERSION)
 PKG_RELEASE:=1
 
 LUCI_TITLE:=LuCI support for WrtGuard Parental Control

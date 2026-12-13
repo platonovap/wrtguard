@@ -532,53 +532,59 @@ export function apply_firewall(opts) {
 			push(lines, '\t}');
 		}
 
-		// Build source predicates (MAC prioritized for IP-change resistance)
+		// Build source predicates with address-family tag so IPv4 and IPv6 predicates never mix
 		let src_preds = [];
-		if (length(t.macs) > 0) push(src_preds, 'ether saddr @' + src_mac_set);
-		if (length(t.ips_v4) > 0) push(src_preds, 'ip saddr @' + src_v4_set);
-		if (length(t.ips_v6) > 0) push(src_preds, 'ip6 saddr @' + src_v6_set);
+		if (length(t.macs) > 0) push(src_preds, { expr: 'ether saddr @' + src_mac_set, family: 'any' });
+		if (length(t.ips_v4) > 0) push(src_preds, { expr: 'ip saddr @' + src_v4_set, family: 'v4' });
+		if (length(t.ips_v6) > 0) push(src_preds, { expr: 'ip6 saddr @' + src_v6_set, family: 'v6' });
 
 		let fwd_preds = [];
-		if (length(t.ips_v4) > 0) push(fwd_preds, 'ip saddr @' + src_v4_set);
-		if (length(t.ips_v6) > 0) push(fwd_preds, 'ip6 saddr @' + src_v6_set);
+		if (length(t.ips_v4) > 0) push(fwd_preds, { expr: 'ip saddr @' + src_v4_set, family: 'v4' });
+		if (length(t.ips_v6) > 0) push(fwd_preds, { expr: 'ip6 saddr @' + src_v6_set, family: 'v6' });
 
 		if (st.blocking) {
 			for (let sp in src_preds) {
 				if (is_full) {
-					push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp + ' meta nfproto ipv4 jump full_block_v4 comment "wg_blk:' + r.id + '"');
-					push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp + ' meta nfproto ipv6 jump full_block_v6 comment "wg_blk:' + r.id + '"');
+					if (sp.family === 'any' || sp.family === 'v4')
+						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' meta nfproto ipv4 jump full_block_v4 comment "wg_blk:' + r.id + '"');
+					if (sp.family === 'any' || sp.family === 'v6')
+						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' meta nfproto ipv6 jump full_block_v6 comment "wg_blk:' + r.id + '"');
 				} else {
-					if (length(c.domains) > 0 || length(c.regexes) > 0 || length(c.ips_v4) > 0 || length(c.presets) > 0) {
-						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp + ' ip daddr @' + dst_v4_set + ' counter drop comment "wg_blk:' + r.id + '"');
+					if ((sp.family === 'any' || sp.family === 'v4') && (length(c.domains) > 0 || length(c.regexes) > 0 || length(c.ips_v4) > 0 || length(c.presets) > 0)) {
+						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_v4_set + ' counter drop comment "wg_blk:' + r.id + '"');
 					}
-					if (length(c.domains) > 0 || length(c.regexes) > 0 || length(c.ips_v6) > 0 || length(c.presets) > 0) {
-						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp + ' ip6 daddr @' + dst_v6_set + ' counter drop comment "wg_blk:' + r.id + '"');
+					if ((sp.family === 'any' || sp.family === 'v6') && (length(c.domains) > 0 || length(c.regexes) > 0 || length(c.ips_v6) > 0 || length(c.presets) > 0)) {
+						push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_v6_set + ' counter drop comment "wg_blk:' + r.id + '"');
 					}
 					for (let pt in c.ports) {
 						let pexpr = (pt.start == pt.end) ? ('' + pt.start) : sprintf('%d-%d', pt.start, pt.end);
 						if (pt.proto === 'tcp' || pt.proto === 'both' || pt.proto === 'any')
-							push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp + ' tcp dport ' + pexpr + ' counter drop comment "wg_blk:' + r.id + '"');
+							push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' tcp dport ' + pexpr + ' counter drop comment "wg_blk:' + r.id + '"');
 						if (pt.proto === 'udp' || pt.proto === 'both' || pt.proto === 'any')
-							push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp + ' udp dport ' + pexpr + ' counter drop comment "wg_blk:' + r.id + '"');
+							push(prerouting_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' udp dport ' + pexpr + ' counter drop comment "wg_blk:' + r.id + '"');
 					}
 				}
 			}
 			for (let fp in fwd_preds) {
 				if (is_full) {
-					push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp + ' counter drop comment "wg_fwd:' + r.id + '"');
+					push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' counter drop comment "wg_fwd:' + r.id + '"');
 				} else {
-					push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp + ' ip daddr @' + dst_v4_set + ' counter drop comment "wg_fwd:' + r.id + '"');
-					push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp + ' ip6 daddr @' + dst_v6_set + ' counter drop comment "wg_fwd:' + r.id + '"');
+					if (fp.family === 'any' || fp.family === 'v4')
+						push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' ip daddr @' + dst_v4_set + ' counter drop comment "wg_fwd:' + r.id + '"');
+					if (fp.family === 'any' || fp.family === 'v6')
+						push(forward_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + fp.expr + ' ip6 daddr @' + dst_v6_set + ' counter drop comment "wg_fwd:' + r.id + '"');
 				}
 			}
 		} else {
 			// Rule is currently allowed: attach accounting counters in acct_guard
 			for (let sp in src_preds) {
 				if (is_full) {
-					push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp + ' counter comment "wg_acct:' + r.id + '"');
+					push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp.expr + ' counter comment "wg_acct:' + r.id + '"');
 				} else {
-					push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp + ' ip daddr @' + dst_v4_set + ' counter comment "wg_acct:' + r.id + '"');
-					push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp + ' ip6 daddr @' + dst_v6_set + ' counter comment "wg_acct:' + r.id + '"');
+					if (sp.family === 'any' || sp.family === 'v4')
+						push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_v4_set + ' counter comment "wg_acct:' + r.id + '"');
+					if (sp.family === 'any' || sp.family === 'v6')
+						push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_v6_set + ' counter comment "wg_acct:' + r.id + '"');
 				}
 			}
 			if (!is_full) {

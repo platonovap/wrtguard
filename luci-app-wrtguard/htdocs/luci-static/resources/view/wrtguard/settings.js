@@ -27,6 +27,7 @@ return view.extend({
 		var pollIn = E('input', { 'type': 'number', 'min': '10', 'max': '300', 'value': String(s.poll_interval || 30) });
 		var flushIn = E('input', { 'type': 'number', 'min': '5', 'max': '120', 'value': String(s.flush_interval || 15) });
 		var retIn = E('input', { 'type': 'number', 'min': '1', 'max': '365', 'value': String(s.stats_retention_days || 30) });
+		var maxKbIn = E('input', { 'type': 'number', 'min': '64', 'max': '102400', 'value': String(s.stats_max_kb || 1024) });
 		var lanIn = E('input', { 'type': 'text', 'value': s.lan_iface || 'br-lan' });
 
 		var dnsCb = E('input', { 'type': 'checkbox', 'checked': s.dns_intercept !== false ? '' : null });
@@ -41,9 +42,9 @@ return view.extend({
 
 		var apiCb = E('input', { 'type': 'checkbox', 'checked': s.api_enabled !== false ? '' : null });
 		var authSel = E('select', {}, [
-			E('option', { 'value': 'both', 'selected': s.api_auth_mode === 'both' ? '' : null }, 'Bearer Token + OpenWrt Login'),
-			E('option', { 'value': 'token', 'selected': s.api_auth_mode === 'token' ? '' : null }, 'Bearer Token only'),
-			E('option', { 'value': 'ubus', 'selected': s.api_auth_mode === 'ubus' ? '' : null }, 'OpenWrt Login only')
+			E('option', { 'value': 'both', 'selected': s.api_auth_mode === 'both' ? '' : null }, wg.t('auth_both')),
+			E('option', { 'value': 'token', 'selected': s.api_auth_mode === 'token' ? '' : null }, wg.t('auth_token')),
+			E('option', { 'value': 'ubus', 'selected': s.api_auth_mode === 'ubus' ? '' : null }, wg.t('auth_ubus'))
 		]);
 		var tokIn = E('input', { 'type': 'password', 'value': s.api_token_set ? '__KEEP__' : '', 'placeholder': 'secret-token' });
 
@@ -58,6 +59,7 @@ return view.extend({
 				parseInt(pollIn.value || '30', 10),
 				parseInt(flushIn.value || '15', 10),
 				parseInt(retIn.value || '30', 10),
+				parseInt(maxKbIn.value || '1024', 10),
 				dnsCb.checked,
 				dohCb.checked,
 				dotCb.checked,
@@ -100,6 +102,7 @@ return view.extend({
 				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('poll_interval')), pollIn]),
 				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('flush_interval')), flushIn]),
 				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('retention_days')), retIn]),
+				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('stats_max_kb')), maxKbIn]),
 				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('quic_mode')), quicSel])
 			]),
 
@@ -135,7 +138,7 @@ return view.extend({
 						wg.rpc.systemCheckUpdate(mirrorIn.value.trim(), proxyIn.value.trim()).then(function(r) {
 							if (!r || !r.ok) {
 								updOut.className = 'wg-banner is-error';
-								updOut.textContent = (r && r.error) || 'Error';
+								updOut.textContent = (r && r.error) || wg.t('err_generic');
 							} else if (r.update_available) {
 								updOut.className = 'wg-banner is-ok';
 								updOut.textContent = wg.t('update_available') + 'v' + r.latest_version;
@@ -155,7 +158,7 @@ return view.extend({
 						wg.rpc.systemCheckUpdate(mirrorIn.value.trim(), proxyIn.value.trim()).then(function(r) {
 							if (!r || !r.ok) {
 								updOut.className = 'wg-banner is-error';
-								updOut.textContent = (r && r.error) || 'Error';
+								updOut.textContent = (r && r.error) || wg.t('err_generic');
 								return;
 							}
 							if (!r.update_available) {
@@ -169,7 +172,7 @@ return view.extend({
 									updOut.textContent = wg.t('update_started') + (u.log_path || '/tmp/wrtguard/update.log');
 								} else {
 									updOut.className = 'wg-banner is-error';
-									updOut.textContent = (u && u.error) || 'Update error';
+									updOut.textContent = (u && u.error) || wg.t('err_update');
 								}
 							});
 						});

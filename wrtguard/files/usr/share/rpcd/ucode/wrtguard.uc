@@ -89,7 +89,7 @@ return {
 		system_save_settings: {
 			args: {
 				enabled: true, lang: 'string', poll_interval: 0, flush_interval: 0,
-				stats_retention_days: 0, dns_intercept: true, block_doh: true, block_dot: true,
+				stats_retention_days: 0, stats_max_kb: 0, dns_intercept: true, block_doh: true, block_dot: true,
 				block_quic: 'string', forkop_compat: true, api_enabled: true, api_auth_mode: 'string',
 				api_token: 'string', update_mirror: 'string', update_proxy: 'string', lan_iface: 'string'
 			},

@@ -219,9 +219,9 @@ do_uninstall() {
 	stop_and_clean_runtime
 
 	if [ "$PKG_MGR" = "apk" ]; then
-		apk del luci-app-wrtguard wrtguard >/dev/null 2>&1 || true
+		apk del luci-i18n-wrtguard-ru luci-app-wrtguard wrtguard >/dev/null 2>&1 || true
 	else
-		opkg remove luci-app-wrtguard wrtguard >/dev/null 2>&1 || true
+		opkg remove luci-i18n-wrtguard-ru luci-app-wrtguard wrtguard >/dev/null 2>&1 || true
 	fi
 
 	if [ "$MODE" = "purge" ]; then
@@ -372,6 +372,7 @@ install_package_files() {
 	pkg_dir="$1"
 	core_pkg=""
 	luci_pkg=""
+	i18n_pkg=""
 
 	for f in "$pkg_dir"/wrtguard*."$PKG_EXT"; do
 		[ -f "$f" ] || continue
@@ -384,6 +385,11 @@ install_package_files() {
 		luci_pkg="$f"
 		break
 	done
+	for f in "$pkg_dir"/luci-i18n-wrtguard-ru*."$PKG_EXT"; do
+		[ -f "$f" ] || continue
+		i18n_pkg="$f"
+		break
+	done
 
 	if [ -z "$core_pkg" ]; then
 		msg err_no_pkgs "$PKG_EXT" "$pkg_dir"
@@ -393,17 +399,19 @@ install_package_files() {
 	msg installing "$(basename "$core_pkg")"
 	if [ "$PKG_MGR" = "apk" ]; then
 		if [ "$NO_DEPS" -eq 1 ]; then
-			apk add --no-network --allow-untrusted "$core_pkg" ${luci_pkg:+"$luci_pkg"} || return 1
+			apk add --no-network --allow-untrusted "$core_pkg" ${luci_pkg:+"$luci_pkg"} ${i18n_pkg:+"$i18n_pkg"} || return 1
 		else
-			apk add --allow-untrusted "$core_pkg" ${luci_pkg:+"$luci_pkg"} || return 1
+			apk add --allow-untrusted "$core_pkg" ${luci_pkg:+"$luci_pkg"} ${i18n_pkg:+"$i18n_pkg"} || return 1
 		fi
 	else
 		if [ "$NO_DEPS" -eq 1 ]; then
 			opkg install --force-overwrite --nodeps "$core_pkg" || return 1
 			[ -n "$luci_pkg" ] && opkg install --force-overwrite --nodeps "$luci_pkg" || true
+			[ -n "$i18n_pkg" ] && opkg install --force-overwrite --nodeps "$i18n_pkg" || true
 		else
 			opkg install --force-overwrite "$core_pkg" || return 1
 			[ -n "$luci_pkg" ] && opkg install --force-overwrite "$luci_pkg" || return 1
+			[ -n "$i18n_pkg" ] && opkg install --force-overwrite "$i18n_pkg" || true
 		fi
 	fi
 }
@@ -441,6 +449,7 @@ else
 	# Find exact asset filenames in sha256sums.txt for this pkg format (.ipk or .apk)
 	CORE_ASSET=$(awk -v ext="$PKG_EXT" '$2 ~ ("^(\\*|\\./)?wrtguard[-_].*\\." ext "$") { gsub(/^(\*|\.?\/)/, "", $2); print $2; exit }' "$SUMS_FILE")
 	LUCI_ASSET=$(awk -v ext="$PKG_EXT" '$2 ~ ("^(\\*|\\./)?luci-app-wrtguard[-_].*\\." ext "$") { gsub(/^(\*|\.?\/)/, "", $2); print $2; exit }' "$SUMS_FILE")
+	I18N_ASSET=$(awk -v ext="$PKG_EXT" '$2 ~ ("^(\\*|\\./)?luci-i18n-wrtguard-ru[-_].*\\." ext "$") { gsub(/^(\*|\.?\/)/, "", $2); print $2; exit }' "$SUMS_FILE")
 
 	if [ -z "$CORE_ASSET" ]; then
 		# Fallback canonical names
@@ -463,10 +472,16 @@ else
 			exit 1
 		}
 	fi
+	if [ -n "$I18N_ASSET" ]; then
+		fetch_to_file "$(build_github_url "${BASE_DL}/${I18N_ASSET}")" "${TMP_DIR}/${I18N_ASSET}" || {
+			I18N_ASSET=""
+		}
+	fi
 
 	msg verifying
 	verify_sha256 "$SUMS_FILE" "${TMP_DIR}/${CORE_ASSET}"
 	[ -n "$LUCI_ASSET" ] && verify_sha256 "$SUMS_FILE" "${TMP_DIR}/${LUCI_ASSET}"
+	[ -n "$I18N_ASSET" ] && verify_sha256 "$SUMS_FILE" "${TMP_DIR}/${I18N_ASSET}"
 
 	install_package_files "$TMP_DIR"
 fi

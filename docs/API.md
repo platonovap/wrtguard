@@ -306,7 +306,7 @@ Modes:
 Returns version, settings (`api_token_set` boolean, never leaks raw token!), OpenWrt release info, and `environment` (`fw4_active`, `wrtguard_table_active`, `dnsmasq_nftset`, `forkop_detected`, `forkop_running`, priorities).
 
 #### `PUT /v1/system/settings`
-Updates global settings (`enabled`, `lang`, `poll_interval`, `flush_interval`, `stats_retention_days`, `dns_intercept`, `block_doh`, `block_dot`, `block_quic`, `forkop_compat`, `api_enabled`, `api_auth_mode`, `api_token`, `update_mirror`, `update_proxy`, `lan_iface`).
+Updates global settings (`enabled`, `lang`, `poll_interval`, `flush_interval`, `stats_retention_days`, `stats_max_kb`, `dns_intercept`, `block_doh`, `block_dot`, `block_quic`, `forkop_compat`, `api_enabled`, `api_auth_mode`, `api_token`, `update_mirror`, `update_proxy`, `lan_iface`).
 
 #### `POST /v1/system/update/check`
 Request: `{"mirror": "https://gh-proxy.com/https://github.com", "proxy": ""}`

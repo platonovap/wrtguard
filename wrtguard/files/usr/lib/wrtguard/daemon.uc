@@ -99,7 +99,7 @@ while (running) {
 
 	rt = load_runtime();
 	st = load_live_stats();
-	handle_midnight_rollover(rt, st, settings.stats_retention_days);
+	handle_midnight_rollover(rt, st, settings.stats_retention_days, settings.stats_max_kb);
 
 	let rules = load_rules(cursor);
 	let cur_counters = read_acct_counters();
@@ -137,7 +137,7 @@ while (running) {
 	}
 
 	save_runtime(rt);
-	save_live_stats(st);
+	save_live_stats(st, settings.stats_max_kb);
 
 	if (state_changed) {
 		apply_firewall({ quick: true });
@@ -146,7 +146,7 @@ while (running) {
 
 	let flush_sec = ((settings.flush_interval > 0) ? settings.flush_interval : 15) * 60;
 	if ((now_ts - (rt.last_flush_ts || 0)) >= flush_sec) {
-		flush_to_flash(rt, st);
+		flush_to_flash(rt, st, settings.stats_max_kb);
 	}
 }
 

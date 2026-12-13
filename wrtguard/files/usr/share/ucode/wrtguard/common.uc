@@ -140,6 +140,7 @@ export function get_settings(cursor) {
 		poll_interval: to_int(s.poll_interval, 30),
 		flush_interval: to_int(s.flush_interval, 15),
 		stats_retention_days: to_int(s.stats_retention_days, 30),
+		stats_max_kb: to_int(s.stats_max_kb, 1024),
 		dns_intercept: to_bool(s.dns_intercept, true),
 		block_doh: to_bool(s.block_doh, true),
 		block_dot: to_bool(s.block_dot, true),
@@ -175,7 +176,12 @@ const MESSAGES = {
 		group_not_found: 'Группа не найдена',
 		preset_not_found: 'Пресет не найден',
 		unauthorized: 'Требуется авторизация',
-		bad_request: 'Некорректный запрос'
+		bad_request: 'Некорректный запрос',
+		invalid_mirror_proxy: 'Некорректный URL зеркала или прокси',
+		update_check_failed: 'Не удалось проверить обновления',
+		invalid_release_json: 'Некорректный ответ метаданных релиза',
+		invalid_version_tag: 'Некорректный тег версии',
+		installer_download_failed: 'Не удалось скачать скрипт установки'
 	},
 	en: {
 		invalid_name: 'Please specify a valid rule name',
@@ -195,7 +201,12 @@ const MESSAGES = {
 		group_not_found: 'Group not found',
 		preset_not_found: 'Preset not found',
 		unauthorized: 'Authentication required',
-		bad_request: 'Invalid request'
+		bad_request: 'Invalid request',
+		invalid_mirror_proxy: 'Invalid mirror or proxy URL',
+		update_check_failed: 'Failed to check updates',
+		invalid_release_json: 'Invalid release metadata JSON',
+		invalid_version_tag: 'Invalid version tag',
+		installer_download_failed: 'Failed to download installer script'
 	}
 };
 

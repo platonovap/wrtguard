@@ -236,6 +236,6 @@
 ### 2.7. `system`
 
 - `GET /v1/system/status` — версия, настройки (без раскрытия raw `api_token`), информация об OpenWrt и статус совместимости с `forkop`/`nftables`/`dnsmasq`.
-- `PUT /v1/system/settings` — сохранение глобальных настроек.
+- `PUT /v1/system/settings` — сохранение глобальных настроек (`enabled`, `lang`, `poll_interval`, `flush_interval`, `stats_retention_days`, `stats_max_kb`, `dns_intercept`, `block_doh`, `block_dot`, `block_quic`, `forkop_compat`, `api_enabled`, `api_auth_mode`, `api_token`, `update_mirror`, `update_proxy`, `lan_iface`).
 - `POST /v1/system/update/check` — проверка обновлений (`mirror`, `proxy`).
 - `POST /v1/system/update/apply` — запуск фонового обновления (`mirror`, `proxy`, `version`). Установщик загружается из последнего релиза GitHub; `version` выбирает версию пакетов.

@@ -396,6 +396,7 @@ export function api_system_status() {
 			poll_interval: settings.poll_interval,
 			flush_interval: settings.flush_interval,
 			stats_retention_days: settings.stats_retention_days,
+			stats_max_kb: settings.stats_max_kb,
 			dns_intercept: settings.dns_intercept,
 			block_doh: settings.block_doh,
 			block_dot: settings.block_dot,
@@ -423,6 +424,12 @@ export function api_system_save_settings(params) {
 	if (p.poll_interval != null) cursor.set('wrtguard', 'settings', 'poll_interval', '' + to_int(p.poll_interval, 30));
 	if (p.flush_interval != null) cursor.set('wrtguard', 'settings', 'flush_interval', '' + to_int(p.flush_interval, 15));
 	if (p.stats_retention_days != null) cursor.set('wrtguard', 'settings', 'stats_retention_days', '' + to_int(p.stats_retention_days, 30));
+	if (p.stats_max_kb != null) {
+		let mkb = to_int(p.stats_max_kb, 1024);
+		if (mkb < 64) mkb = 64;
+		if (mkb > 102400) mkb = 102400;
+		cursor.set('wrtguard', 'settings', 'stats_max_kb', '' + mkb);
+	}
 	if (p.dns_intercept != null) cursor.set('wrtguard', 'settings', 'dns_intercept', to_bool(p.dns_intercept, true) ? '1' : '0');
 	if (p.block_doh != null) cursor.set('wrtguard', 'settings', 'block_doh', to_bool(p.block_doh, true) ? '1' : '0');
 	if (p.block_dot != null) cursor.set('wrtguard', 'settings', 'block_dot', to_bool(p.block_dot, true) ? '1' : '0');
@@ -447,7 +454,7 @@ function sanitize_url(raw) {
 	if (type(raw) !== 'string') return '';
 	let s = trim(raw);
 	if (s === '') return '';
-	if (!match(s, /^(https?|socks5h?):\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=-]+$/))
+	if (!match(s, /^(https?|socks5h?):\/\/(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9._~:@!$&'()*+,;=%-]+)(:[0-9]+)?(\/[A-Za-z0-9._~:\/?#@!$&'()*+,;=%-]*)?$/))
 		return null;
 	return s;
 };
@@ -484,7 +491,7 @@ export function api_system_check_update(params) {
 	let mirror = (p.mirror != null) ? sanitize_url(p.mirror) : sanitize_url(settings.update_mirror);
 	let proxy = (p.proxy != null) ? sanitize_url(p.proxy) : sanitize_url(settings.update_proxy);
 	if (mirror == null || proxy == null)
-		return { ok: false, error: 'Invalid mirror or proxy URL', code: 'INVALID_ARGUMENT' };
+		return { ok: false, error: tr(settings.lang, 'invalid_mirror_proxy'), code: 'INVALID_ARGUMENT' };
 
 	let api_url = 'https://api.github.com/repos/platonovap/wrtguard/releases/latest';
 	if (mirror && index(mirror, 'gh-proxy') >= 0) {
@@ -497,7 +504,7 @@ export function api_system_check_update(params) {
 		return {
 			ok: false,
 			current_version: VERSION,
-			error: 'Failed to check updates: ' + (res.output || 'network error')
+			error: tr(settings.lang, 'update_check_failed') + ': ' + (res.output || 'network error')
 		};
 	}
 
@@ -505,7 +512,7 @@ export function api_system_check_update(params) {
 	try {
 		rel = json(res.output);
 	} catch (e) {
-		return { ok: false, current_version: VERSION, error: 'Invalid release metadata JSON' };
+		return { ok: false, current_version: VERSION, error: tr(settings.lang, 'invalid_release_json') };
 	}
 
 	let tag = replace('' + (rel.tag_name || ''), /^v/, '');
@@ -528,14 +535,14 @@ export function api_system_do_update(params) {
 	let ver = p.version ? trim('' + p.version) : '';
 
 	if (mirror == null || proxy == null)
-		return { ok: false, error: 'Invalid mirror or proxy URL', code: 'INVALID_ARGUMENT' };
+		return { ok: false, error: tr(settings.lang, 'invalid_mirror_proxy'), code: 'INVALID_ARGUMENT' };
 	if (ver !== '' && !match(ver, /^v?\d+\.\d+\.\d+([-.][A-Za-z0-9]+)?$/))
-		return { ok: false, error: 'Invalid version tag', code: 'INVALID_ARGUMENT' };
+		return { ok: false, error: tr(settings.lang, 'invalid_version_tag'), code: 'INVALID_ARGUMENT' };
 
 	let installer_url = build_github_url(mirror, 'platonovap/wrtguard/releases/latest/download/install.sh');
 	let dl = fetch_url(installer_url, proxy);
 	if (dl.code != 0 || !dl.output || index(dl.output, 'wrtguard') < 0)
-		return { ok: false, error: 'Failed to download installer script' };
+		return { ok: false, error: tr(settings.lang, 'installer_download_failed') };
 
 	let tmp_inst = '/tmp/wrtguard/update_install.sh';
 	writefile(tmp_inst, dl.output);

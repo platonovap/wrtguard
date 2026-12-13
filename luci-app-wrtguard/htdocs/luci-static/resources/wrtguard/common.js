@@ -30,7 +30,7 @@ var rpcSystemStatus = rpc.declare({ object: 'wrtguard', method: 'system_status' 
 var rpcSystemSaveSettings = rpc.declare({
 	object: 'wrtguard',
 	method: 'system_save_settings',
-	params: ['enabled', 'lang', 'poll_interval', 'flush_interval', 'stats_retention_days', 'dns_intercept', 'block_doh', 'block_dot', 'block_quic', 'forkop_compat', 'api_enabled', 'api_auth_mode', 'api_token', 'update_mirror', 'update_proxy', 'lan_iface']
+	params: ['enabled', 'lang', 'poll_interval', 'flush_interval', 'stats_retention_days', 'stats_max_kb', 'dns_intercept', 'block_doh', 'block_dot', 'block_quic', 'forkop_compat', 'api_enabled', 'api_auth_mode', 'api_token', 'update_mirror', 'update_proxy', 'lan_iface']
 });
 var rpcSystemCheckUpdate = rpc.declare({ object: 'wrtguard', method: 'system_check_update', params: ['mirror', 'proxy'] });
 var rpcSystemDoUpdate = rpc.declare({ object: 'wrtguard', method: 'system_do_update', params: ['mirror', 'proxy', 'version'] });
@@ -132,12 +132,16 @@ var DICT = {
 		poll_interval: 'Интервал опроса счетчиков (сек)',
 		flush_interval: 'Сброс статистики на Flash (мин)',
 		retention_days: 'Хранить статистику (дней)',
+		stats_max_kb: 'Макс. размер статистики (КБ, 1024 = 1 МБ)',
 		dns_intercept: 'Принудительный перехват DNS (порт 53) для контролируемых устройств',
 		forkop_compat: 'Режим совместимости с forkop >= 2.0.0 (приоритет -180/-120)',
 		lan_iface: 'LAN-интерфейс (по умолчанию br-lan)',
 		api_settings: 'Настройки HTTP/JSON API (Android-клиент)',
 		api_enabled: 'Включить HTTP API (/cgi-bin/wrtguard-api)',
 		api_auth_mode: 'Режим авторизации API',
+		auth_both: 'Bearer Token + логин OpenWrt',
+		auth_token: 'Только Bearer Token',
+		auth_ubus: 'Только логин OpenWrt',
 		api_token: 'API Token (оставьте пустым чтобы не менять / отключить)',
 		update_section: 'Обновление WrtGuard',
 		update_mirror: 'Зеркало GitHub',
@@ -171,6 +175,8 @@ var DICT = {
 		err_quota: 'Лимит должен быть от 0 до 1440 мин',
 		err_sched_overlap: 'Интервалы расписания пересекаются',
 		err_sched_empty: 'Выберите хотя бы один день и корректное время',
+		err_generic: 'Ошибка',
+		err_update: 'Ошибка обновления',
 		valid_ok: 'Проверка пройдена'
 	},
 	en: {
@@ -269,12 +275,16 @@ var DICT = {
 		poll_interval: 'Counter Poll Interval (sec)',
 		flush_interval: 'Flash Flush Interval (min)',
 		retention_days: 'Stats Retention (days)',
+		stats_max_kb: 'Max Statistics Size (KB, 1024 = 1 MB)',
 		dns_intercept: 'Force DNS Interception (port 53) for controlled devices',
 		forkop_compat: 'forkop >= 2.0.0 Compatibility Mode (priority -180/-120)',
 		lan_iface: 'LAN Interface (default br-lan)',
 		api_settings: 'HTTP/JSON API Settings (Android Client)',
 		api_enabled: 'Enable HTTP API (/cgi-bin/wrtguard-api)',
 		api_auth_mode: 'API Authentication Mode',
+		auth_both: 'Bearer Token + OpenWrt Login',
+		auth_token: 'Bearer Token only',
+		auth_ubus: 'OpenWrt Login only',
 		api_token: 'API Token (leave blank to keep / disable)',
 		update_section: 'WrtGuard Update',
 		update_mirror: 'GitHub Mirror',
@@ -308,6 +318,8 @@ var DICT = {
 		err_quota: 'Limit must be 0..1440 minutes',
 		err_sched_overlap: 'Schedule intervals overlap',
 		err_sched_empty: 'Pick at least one day and valid times',
+		err_generic: 'Error',
+		err_update: 'Update error',
 		valid_ok: 'Validation passed'
 	}
 };

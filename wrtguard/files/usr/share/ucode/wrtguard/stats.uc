@@ -1,9 +1,9 @@
 'use strict';
 
-import { lsdir, readfile, unlink } from 'fs';
+import { lsdir, readfile, stat, unlink } from 'fs';
 import {
 	RAM_DIR, STATS_DIR, STATE_DIR, RUNTIME_FILE, STATS_LIVE_FILE,
-	ensure_dir, read_json, write_json_atomic, today_str, now_minutes, now_wday
+	ensure_dir, read_json, write_json_atomic, today_str, now_minutes, now_wday, get_settings
 } from 'wrtguard.common';
 import { parse_hhmm } from 'wrtguard.validate';
 
@@ -43,14 +43,84 @@ export function load_live_stats() {
 	return st;
 };
 
-export function save_live_stats(st) {
+export function trim_stats_to_limit(st, max_bytes) {
+	if (!st || !st.entries || !max_bytes || max_bytes <= 0)
+		return st;
+	if (length(sprintf('%J', st)) <= max_bytes)
+		return st;
+
+	let flat = [];
+	for (let dk in keys(st.entries)) {
+		let dmap = st.entries[dk] || {};
+		for (let sk in keys(dmap)) {
+			push(flat, { d: dk, s: sk, sec: int(dmap[sk] || 0) });
+		}
+	}
+	sort(flat, function(a, b) {
+		return (a.sec < b.sec) ? -1 : ((a.sec > b.sec) ? 1 : 0);
+	});
+
+	for (let item in flat) {
+		if (st.entries[item.d]) {
+			delete st.entries[item.d][item.s];
+			if (length(keys(st.entries[item.d])) == 0)
+				delete st.entries[item.d];
+		}
+		if (length(sprintf('%J', st)) <= max_bytes)
+			break;
+	}
+	return st;
+};
+
+export function rotate_stats_files(max_kb) {
+	let limit_kb = (max_kb != null && int(max_kb) > 0) ? int(max_kb) : 1024;
+	let max_bytes = limit_kb * 1024;
+	let files = lsdir(STATS_DIR);
+	if (!files) return;
+
+	let dated = [];
+	let total_size = 0;
+	for (let f in files) {
+		let m = match(f, /^(\d{4}-\d{2}-\d{2})\.json$/);
+		if (!m) continue;
+		let p = STATS_DIR + '/' + f;
+		let st_info = stat(p);
+		let sz = (st_info && st_info.size) ? int(st_info.size) : 0;
+		total_size += sz;
+		push(dated, { name: f, date: m[1], path: p, size: sz });
+	}
+	sort(dated, function(a, b) {
+		return (a.date < b.date) ? -1 : ((a.date > b.date) ? 1 : 0);
+	});
+
+	while (total_size > max_bytes && length(dated) > 1) {
+		let oldest = shift(dated);
+		unlink(oldest.path);
+		unlink(STATE_DIR + '/daily_' + oldest.date + '.json');
+		total_size -= oldest.size;
+	}
+
+	if (length(dated) == 1 && dated[0].size > max_bytes) {
+		let doc = read_json(dated[0].path, null);
+		if (doc && doc.entries) {
+			trim_stats_to_limit(doc, max_bytes);
+			write_json_atomic(dated[0].path, doc);
+		}
+	}
+};
+
+export function save_live_stats(st, max_kb) {
 	ensure_dir(RAM_DIR);
+	let limit_kb = (max_kb != null && int(max_kb) > 0) ? int(max_kb) : 1024;
+	trim_stats_to_limit(st, limit_kb * 1024);
 	return write_json_atomic(STATS_LIVE_FILE, st);
 };
 
-export function flush_to_flash(rt, st) {
+export function flush_to_flash(rt, st, max_kb) {
 	let r = rt || load_runtime();
 	let s = st || load_live_stats();
+	let limit_kb = (max_kb != null && int(max_kb) > 0) ? int(max_kb) : get_settings().stats_max_kb;
+	if (!limit_kb || limit_kb <= 0) limit_kb = 1024;
 	ensure_dir(STATE_DIR);
 	ensure_dir(STATS_DIR);
 
@@ -60,11 +130,15 @@ export function flush_to_flash(rt, st) {
 		last_flush_ts: time()
 	});
 
-	write_json_atomic(STATS_DIR + '/' + s.date + '.json', {
+	let flash_stats = {
 		date: s.date,
 		entries: s.entries,
 		flushed_at: time()
-	});
+	};
+	trim_stats_to_limit(flash_stats, limit_kb * 1024);
+	write_json_atomic(STATS_DIR + '/' + s.date + '.json', flash_stats);
+
+	rotate_stats_files(limit_kb);
 
 	r.last_flush_ts = time();
 	save_runtime(r);
@@ -88,7 +162,7 @@ export function prune_old_files(retention_days) {
 	}
 };
 
-export function handle_midnight_rollover(rt, st, retention_days) {
+export function handle_midnight_rollover(rt, st, retention_days, max_kb) {
 	let today = today_str();
 	if (st.date !== today) {
 		// Flush yesterday's stats to flash
@@ -100,7 +174,7 @@ export function handle_midnight_rollover(rt, st, retention_days) {
 		});
 		st.date = today;
 		st.entries = {};
-		save_live_stats(st);
+		save_live_stats(st, max_kb);
 	}
 	if (rt.date !== today) {
 		ensure_dir(STATE_DIR);
@@ -110,6 +184,7 @@ export function handle_midnight_rollover(rt, st, retention_days) {
 		rt.last_flush_ts = time();
 		save_runtime(rt);
 		prune_old_files(retention_days);
+		rotate_stats_files(max_kb);
 	}
 };
 

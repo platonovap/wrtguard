@@ -139,3 +139,7 @@ The status card at the top reports the OpenWrt/package-manager version and wheth
 ## Remote management API
 
 The HTTP/JSON API and `ubus` expose device/group discovery, rule and preset management, quota status and bonus time, statistics, system settings/status, update operations, and logs. API requests are validated by the router. The companion [WrtGuard Android app](https://github.com/platonovap/wrtguard-android) uses this API to manage the router. See the full endpoint and authentication reference in [docs/API.md](docs/API.md); the installation and removal procedures are in [docs/INSTALL.md](docs/INSTALL.md).
+
+## License
+
+WrtGuard is distributed under the [MIT License](LICENSE).

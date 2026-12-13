@@ -139,3 +139,7 @@ sh -c "$(wget -qO- https://gh-proxy.com/https://github.com/platonovap/wrtguard/r
 ## Удаленное управление
 
 HTTP/JSON API и `ubus` предоставляют доступ к обнаружению устройств и групп, управлению правилами и пресетами, квотам и бонусному времени, статистике, системным настройкам и статусу, обновлениям и журналам. Запросы API валидируются на роутере. Для управления через Android используйте [приложение WrtGuard](https://github.com/platonovap/wrtguard-android). Полный список эндпоинтов и способов аутентификации приведен в [docs/API_RU.md](docs/API_RU.md), установка и удаление описаны в [docs/INSTALL_RU.md](docs/INSTALL_RU.md).
+
+## Лицензия
+
+WrtGuard распространяется под [лицензией MIT](LICENSE).

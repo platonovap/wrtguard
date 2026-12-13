@@ -90,6 +90,7 @@ function check_auth(settings) {
 	return false;
 };
 
+try {
 let cursor = uci.cursor();
 let settings = get_settings(cursor);
 
@@ -243,3 +244,6 @@ if (method === 'POST' && route === '/v1/system/update/apply') {
 }
 
 send_json(404, 'Not Found', { ok: false, error: 'Endpoint not found: ' + method + ' ' + route, code: 'NOT_FOUND' });
+} catch (e) {
+	send_json(500, 'Internal Server Error', { ok: false, error: '' + e, code: 'INTERNAL_ERROR' });
+}

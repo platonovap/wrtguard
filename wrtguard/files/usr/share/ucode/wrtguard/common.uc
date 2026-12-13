@@ -1,6 +1,6 @@
 'use strict';
 
-import { mkdir, open, readfile, rename, stat, unlink, writefile } from 'fs';
+import { mkdir, open, popen, readfile, rename, stat, unlink, writefile } from 'fs';
 import * as uci from 'uci';
 
 export const VERSION = '1.0.0';

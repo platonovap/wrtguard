@@ -487,6 +487,8 @@ export function apply_firewall(opts) {
 			quic_all_v6s = merge_unique(quic_all_v6s, t.ips_v6);
 		}
 
+		let is_full = (r.rule_type === 'full_block' || st.status === 'emergency');
+
 		let dst_v4_set = 'dst_' + sid + '_v4';
 		let dst_v6_set = 'dst_' + sid + '_v6';
 
@@ -512,7 +514,6 @@ export function apply_firewall(opts) {
 		resolved_v4 = merge_unique(resolved_v4, existing_sets[dst_v4_set]);
 		resolved_v6 = merge_unique(resolved_v6, existing_sets[dst_v6_set]);
 
-		let is_full = (r.rule_type === 'full_block' || st.status === 'emergency');
 		if (!is_full) {
 			push(lines, '\tset ' + dst_v4_set + ' {');
 			push(lines, '\t\ttype ipv4_addr');

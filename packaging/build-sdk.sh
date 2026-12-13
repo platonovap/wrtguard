@@ -77,7 +77,10 @@ cat > feeds.conf <<EOF
 src-link luci ${LUCI_DIR}
 EOF
 
-rm -rf "${SDK_DIR}/bin/packages" "${SDK_DIR}/build_dir/target-"* "${SDK_DIR}/tmp" "${SDK_DIR}/logs"
+if [ -d "${SDK_DIR}/bin/packages" ]; then
+	find "${SDK_DIR}/bin/packages" -type f \( -name 'wrtguard*.ipk' -o -name 'luci-app-wrtguard*.ipk' -o -name 'luci-i18n-wrtguard*.ipk' -o -name 'wrtguard*.apk' -o -name 'luci-app-wrtguard*.apk' -o -name 'luci-i18n-wrtguard*.apk' \) -delete
+fi
+rm -rf "${SDK_DIR}/build_dir/target-"* "${SDK_DIR}/tmp" "${SDK_DIR}/logs"
 rm -rf "${OUT_DIR:?}"/*
 rm -rf feeds/luci package/wrtguard package/luci-app-wrtguard
 ./scripts/feeds update luci

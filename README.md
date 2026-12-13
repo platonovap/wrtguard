@@ -1,4 +1,4 @@
-<img src="docs/asserts/logo.png" alt="WrtGuard logo" width="220">
+<img src="docs/assets/logo.png" alt="WrtGuard logo" width="220">
 
 # WrtGuard — Parental Control for OpenWrt 24 & 25
 
@@ -69,7 +69,7 @@ Create or edit a rule with **Add rule**. Give it a name, choose its target type,
 - Rules can be enabled/disabled, paused/resumed, and emergency-blocked from the Overview or Rules & Devices page.
 - Input validation checks target formats, domains/URLs, IP/CIDR, ports, schedules, and regular-expression safety before saving.
 
-![WrtGuard rule configuration](docs/asserts/rute_en.png)
+![WrtGuard rule configuration](docs/assets/rute_en.png)
 
 ### Device groups
 
@@ -79,7 +79,7 @@ Create a named group and add host names, MAC addresses, or other supported devic
 
 Presets are ready-made sets of domains, regular expressions, IP ranges, and ports. Select a device or group in **Apply to device**, then use **Apply** on a scenario or category card to create and apply its rule. Built-in categories can be edited in LuCI; the editor lets you update their domains and regular expressions. The preset list and contents are available to API clients as well.
 
-![WrtGuard presets and scenarios](docs/asserts/presets_en.png)
+![WrtGuard presets and scenarios](docs/assets/presets_en.png)
 
 ### Built-in categories
 

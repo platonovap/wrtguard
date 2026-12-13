@@ -243,6 +243,14 @@ if (method === 'POST' && route === '/v1/system/update/apply') {
 	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
 }
 
+// Logs
+if (method === 'GET' && route === '/v1/logs')
+	send_json(200, 'OK', api.api_logs_get(query));
+
+if ((method === 'DELETE' && route === '/v1/logs') || (method === 'POST' && route === '/v1/logs/clear')) {
+	send_json(200, 'OK', api.api_logs_clear());
+}
+
 send_json(404, 'Not Found', { ok: false, error: 'Endpoint not found: ' + method + ' ' + route, code: 'NOT_FOUND' });
 } catch (e) {
 	send_json(500, 'Internal Server Error', { ok: false, error: '' + e, code: 'INTERNAL_ERROR' });

@@ -100,6 +100,7 @@ cat >> .config <<'EOF'
 # CONFIG_ALL_NONSHARED is not set
 CONFIG_PACKAGE_wrtguard=m
 CONFIG_PACKAGE_luci-app-wrtguard=m
+CONFIG_PACKAGE_luci-i18n-wrtguard-ru=m
 EOF
 make defconfig >/dev/null 2>&1 || true
 

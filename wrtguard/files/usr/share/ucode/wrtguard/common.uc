@@ -153,7 +153,10 @@ export function get_settings(cursor) {
 		update_proxy: '' + (s.update_proxy || ''),
 		lan_iface: '' + (s.lan_iface || 'br-lan'),
 		activity_min_bytes: to_int(s.activity_min_bytes, 1024),
-		activity_min_packets: to_int(s.activity_min_packets, 4)
+		activity_min_packets: to_int(s.activity_min_packets, 4),
+		log_level: (s.log_level in ['off', 'error', 'warn', 'info', 'debug']) ? s.log_level : 'info',
+		log_max_kb: to_int(s.log_max_kb, 256),
+		log_rotate_count: to_int(s.log_rotate_count, 3)
 	};
 };
 

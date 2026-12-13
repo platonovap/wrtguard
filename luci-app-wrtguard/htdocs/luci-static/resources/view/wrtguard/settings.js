@@ -10,10 +10,15 @@ return view.extend({
 
 	load: function() {
 		wg.ensureCss();
-		return wg.rpc.systemStatus();
+		return Promise.all([
+			wg.rpc.systemStatus(),
+			wg.rpc.logsGet(200, '')
+		]);
 	},
 
-	render: function(sysRes) {
+	render: function(data) {
+		var sysRes = Array.isArray(data) ? (data[0] || {}) : (data || {});
+		var logsRes = Array.isArray(data) ? (data[1] || {}) : {};
 		var s = (sysRes && sysRes.settings) || {};
 		var env = (sysRes && sysRes.environment) || {};
 		var ow = (sysRes && sysRes.openwrt) || {};
@@ -52,6 +57,44 @@ return view.extend({
 		var proxyIn = E('input', { 'type': 'text', 'value': s.update_proxy || '', 'placeholder': 'http://127.0.0.1:8080' });
 		var updOut = E('div', { 'class': 'wg-banner', 'style': 'display:none;' });
 
+		var logLevelSel = E('select', {}, [
+			E('option', { 'value': 'off', 'selected': s.log_level === 'off' ? '' : null }, wg.t('log_level_off')),
+			E('option', { 'value': 'error', 'selected': s.log_level === 'error' ? '' : null }, wg.t('log_level_error')),
+			E('option', { 'value': 'warn', 'selected': s.log_level === 'warn' ? '' : null }, wg.t('log_level_warn')),
+			E('option', { 'value': 'info', 'selected': (!s.log_level || s.log_level === 'info') ? '' : null }, wg.t('log_level_info')),
+			E('option', { 'value': 'debug', 'selected': s.log_level === 'debug' ? '' : null }, wg.t('log_level_debug'))
+		]);
+		var logMaxKbIn = E('input', { 'type': 'number', 'min': '16', 'max': '4096', 'value': String(s.log_max_kb || 256) });
+		var logRotateIn = E('input', { 'type': 'number', 'min': '0', 'max': '10', 'value': String((s.log_rotate_count != null) ? s.log_rotate_count : 3) });
+
+		var logFilterSel = E('select', {}, [
+			E('option', { 'value': '' }, wg.t('log_all')),
+			E('option', { 'value': 'error' }, 'ERROR'),
+			E('option', { 'value': 'warn' }, 'WARN'),
+			E('option', { 'value': 'info' }, 'INFO'),
+			E('option', { 'value': 'debug' }, 'DEBUG')
+		]);
+		var logLinesIn = E('input', { 'type': 'number', 'min': '20', 'max': '1000', 'value': '200', 'style': 'width:84px;' });
+		var logMeta = E('div', { 'class': 'wg-card-sub' }, '');
+		var logPre = E('pre', {
+			'style': 'max-height:300px; overflow:auto; margin:0; padding:10px; border-radius:6px; background:rgba(0,0,0,0.06); font-size:0.8rem; line-height:1.4; white-space:pre-wrap; word-break:break-word;'
+		}, '');
+
+		var renderLogs = function(lr) {
+			var lines = (lr && lr.lines) || [];
+			var szKb = ((lr && lr.size_bytes) ? (lr.size_bytes / 1024).toFixed(1) : '0.0');
+			var rotCount = (lr && lr.rotated_files) ? lr.rotated_files.length : 0;
+			logMeta.textContent = wg.t('log_size') + ': ' + szKb + ' KB / ' + ((lr && lr.log_max_kb) || 256) + ' KB' +
+				(rotCount > 0 ? (' (+' + rotCount + ' rot)') : '');
+			logPre.textContent = lines.length ? lines.join('\n') : wg.t('log_empty');
+		};
+		renderLogs(logsRes);
+
+		var reloadLogs = function() {
+			wg.rpc.logsGet(parseInt(logLinesIn.value || '200', 10), logFilterSel.value).then(renderLogs);
+		};
+		logFilterSel.addEventListener('change', reloadLogs);
+
 		var saveSettings = function() {
 			wg.rpc.systemSaveSettings(
 				enabledCb.checked,
@@ -70,7 +113,10 @@ return view.extend({
 				tokIn.value,
 				mirrorIn.value.trim(),
 				proxyIn.value.trim(),
-				lanIn.value.trim() || 'br-lan'
+				lanIn.value.trim() || 'br-lan',
+				logLevelSel.value,
+				parseInt(logMaxKbIn.value || '256', 10),
+				parseInt(logRotateIn.value || '3', 10)
 			).then(function(res) {
 				if (res && res.ok) {
 					ui.addNotification(null, E('p', wg.t('saved_ok')));
@@ -179,7 +225,34 @@ return view.extend({
 					}
 				}, wg.t('do_update'))
 			]),
-			updOut
+			updOut,
+
+			E('h3', {}, wg.t('log_section')),
+			E('div', { 'class': 'wg-form-grid' }, [
+				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('log_level')), logLevelSel]),
+				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('log_max_kb')), logMaxKbIn]),
+				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('log_rotate_count')), logRotateIn])
+			]),
+			E('div', { 'class': 'wg-card' }, [
+				E('div', { 'class': 'wg-card-head' }, [
+					logMeta,
+					E('div', { 'class': 'wg-actions' }, [
+						logFilterSel,
+						logLinesIn,
+						E('button', { 'class': 'cbi-button', 'click': reloadLogs }, wg.t('refresh')),
+						E('button', {
+							'class': 'cbi-button cbi-button-negative',
+							'click': function() {
+								wg.rpc.logsClear().then(function() {
+									ui.addNotification(null, E('p', wg.t('log_cleared_ok')));
+									reloadLogs();
+								});
+							}
+						}, wg.t('log_clear'))
+					])
+				]),
+				logPre
+			])
 		]);
 	}
 });

@@ -30,10 +30,12 @@ var rpcSystemStatus = rpc.declare({ object: 'wrtguard', method: 'system_status' 
 var rpcSystemSaveSettings = rpc.declare({
 	object: 'wrtguard',
 	method: 'system_save_settings',
-	params: ['enabled', 'lang', 'poll_interval', 'flush_interval', 'stats_retention_days', 'stats_max_kb', 'dns_intercept', 'block_doh', 'block_dot', 'block_quic', 'forkop_compat', 'api_enabled', 'api_auth_mode', 'api_token', 'update_mirror', 'update_proxy', 'lan_iface']
+	params: ['enabled', 'lang', 'poll_interval', 'flush_interval', 'stats_retention_days', 'stats_max_kb', 'dns_intercept', 'block_doh', 'block_dot', 'block_quic', 'forkop_compat', 'api_enabled', 'api_auth_mode', 'api_token', 'update_mirror', 'update_proxy', 'lan_iface', 'log_level', 'log_max_kb', 'log_rotate_count']
 });
 var rpcSystemCheckUpdate = rpc.declare({ object: 'wrtguard', method: 'system_check_update', params: ['mirror', 'proxy'] });
 var rpcSystemDoUpdate = rpc.declare({ object: 'wrtguard', method: 'system_do_update', params: ['mirror', 'proxy', 'version'] });
+var rpcLogsGet = rpc.declare({ object: 'wrtguard', method: 'logs_get', params: ['lines', 'level'] });
+var rpcLogsClear = rpc.declare({ object: 'wrtguard', method: 'logs_clear' });
 
 var DICT = {
 	ru: {
@@ -177,7 +179,26 @@ var DICT = {
 		err_sched_empty: 'Выберите хотя бы один день и корректное время',
 		err_generic: 'Ошибка',
 		err_update: 'Ошибка обновления',
-		valid_ok: 'Проверка пройдена'
+		valid_ok: 'Проверка пройдена',
+		all_items: 'Все',
+		pick_device_filter: 'Выбрать устройство...',
+		pick_service_filter: 'Выбрать сервис / правило...',
+		log_section: 'Журнал событий (в RAM /tmp/wrtguard)',
+		log_level: 'Уровень логирования',
+		log_level_off: 'Отключено (off)',
+		log_level_error: 'Ошибки (error)',
+		log_level_warn: 'Предупреждения (warn)',
+		log_level_info: 'Информация (info)',
+		log_level_debug: 'Отладка (debug)',
+		log_max_kb: 'Макс. размер файла лога (КБ)',
+		log_rotate_count: 'Количество ротируемых файлов',
+		log_lines: 'Строк',
+		log_filter: 'Фильтр уровня',
+		log_all: 'Все уровни',
+		log_clear: 'Очистить журнал',
+		log_cleared_ok: 'Журнал очищен',
+		log_empty: 'Записей в журнале пока нет.',
+		log_size: 'Размер'
 	},
 	en: {
 		app_title: 'WrtGuard — Parental Control',
@@ -320,7 +341,26 @@ var DICT = {
 		err_sched_empty: 'Pick at least one day and valid times',
 		err_generic: 'Error',
 		err_update: 'Update error',
-		valid_ok: 'Validation passed'
+		valid_ok: 'Validation passed',
+		all_items: 'All',
+		pick_device_filter: 'Select device...',
+		pick_service_filter: 'Select service / rule...',
+		log_section: 'Event Log (in RAM /tmp/wrtguard)',
+		log_level: 'Log Level',
+		log_level_off: 'Disabled (off)',
+		log_level_error: 'Error (error)',
+		log_level_warn: 'Warning (warn)',
+		log_level_info: 'Info (info)',
+		log_level_debug: 'Debug (debug)',
+		log_max_kb: 'Max Log File Size (KB)',
+		log_rotate_count: 'Rotated Files Count',
+		log_lines: 'Lines',
+		log_filter: 'Level Filter',
+		log_all: 'All levels',
+		log_clear: 'Clear Log',
+		log_cleared_ok: 'Log cleared',
+		log_empty: 'No log entries yet.',
+		log_size: 'Size'
 	}
 };
 
@@ -329,6 +369,32 @@ return baseclass.extend({
 
 	setLang: function(l) {
 		this.lang = (l === 'en') ? 'en' : 'ru';
+		this.translateTabs();
+	},
+
+	translateTabs: function() {
+		if (typeof document === 'undefined' || !document.querySelectorAll)
+			return;
+		var mapRu = {
+			'Overview': 'Обзор',
+			'Rules & Devices': 'Правила и устройства',
+			'Presets': 'Пресеты',
+			'Statistics': 'Статистика',
+			'Settings & Update': 'Настройки и обновление'
+		};
+		var mapEn = {
+			'Обзор': 'Overview',
+			'Правила и устройства': 'Rules & Devices',
+			'Пресеты': 'Presets',
+			'Статистика': 'Statistics',
+			'Настройки и обновление': 'Settings & Update'
+		};
+		var tbl = (this.lang === 'en') ? mapEn : mapRu;
+		var nodes = document.querySelectorAll('.tabs a, .nav-tabs a, .nav a, .menu a');
+		for (var i = 0; i < nodes.length; i++) {
+			var txt = (nodes[i].textContent || '').trim();
+			if (tbl[txt]) nodes[i].textContent = tbl[txt];
+		}
 	},
 
 	t: function(key) {
@@ -366,7 +432,9 @@ return baseclass.extend({
 		systemStatus: rpcSystemStatus,
 		systemSaveSettings: rpcSystemSaveSettings,
 		systemCheckUpdate: rpcSystemCheckUpdate,
-		systemDoUpdate: rpcSystemDoUpdate
+		systemDoUpdate: rpcSystemDoUpdate,
+		logsGet: rpcLogsGet,
+		logsClear: rpcLogsClear
 	},
 
 	formatDuration: function(sec) {

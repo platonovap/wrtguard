@@ -4,6 +4,7 @@
 import { VERSION, exec_capture, get_settings } from 'wrtguard.common';
 import { apply_firewall, detect_environment, stop_firewall } from 'wrtguard.nft';
 import { flush_to_flash, load_live_stats, load_runtime } from 'wrtguard.stats';
+import { log_info } from 'wrtguard.logger';
 
 let cmd = ARGV[0] || 'status';
 
@@ -16,9 +17,19 @@ if (cmd === 'apply') {
 	printf('{"ok":true,"stopped":true}\n');
 	exit(0);
 } else if (cmd === 'reload') {
-	let ps = exec_capture('pkill -HUP -f /usr/lib/wrtguard/daemon.uc');
-	if (ps.code != 0) {
-		let res = apply_firewall({ quick: false });
+	let pg = exec_capture('pgrep -f /usr/lib/wrtguard/daemon.uc');
+	let signaled = false;
+	if (pg.code == 0 && pg.output) {
+		for (let pid in split(trim(pg.output), /\s+/)) {
+			if (match(pid, /^\d+$/)) {
+				exec_capture('kill -HUP ' + pid);
+				signaled = true;
+			}
+		}
+	}
+	if (!signaled) {
+		log_info('ctl', 'Daemon not running on reload, applying firewall directly');
+		let res = apply_firewall({ quick: true });
 		printf('%J\n', res);
 		exit(res.ok ? 0 : 1);
 	}

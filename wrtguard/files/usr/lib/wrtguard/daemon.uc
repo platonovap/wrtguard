@@ -11,6 +11,7 @@ import {
 	evaluate_rule_state, flush_to_flash, handle_midnight_rollover,
 	load_live_stats, load_runtime, record_activity, save_live_stats, save_runtime
 } from 'wrtguard.stats';
+import { log_debug, log_error, log_info, log_warn } from 'wrtguard.logger';
 
 let running = true;
 let need_reload = true;
@@ -54,8 +55,12 @@ let settings = get_settings(cursor);
 let rt = load_runtime();
 let st = load_live_stats();
 
+log_info('daemon', 'Starting wrtguard daemon (log_level=' + settings.log_level + ')', settings);
+
 if (settings.enabled) {
-	apply_firewall({ quick: false });
+	let res = apply_firewall({ quick: false });
+	if (!res || !res.ok)
+		log_error('daemon', 'Initial apply_firewall failed: ' + ((res && res.error) || 'unknown'), settings);
 	let init_rules = load_rules(cursor);
 	last_blocking = sync_blocking_map(init_rules, rt, time());
 	need_reload = false;
@@ -71,11 +76,14 @@ while (running) {
 	if (need_reload) {
 		cursor = uci.cursor();
 		settings = get_settings(cursor);
+		log_info('daemon', 'Reloading configuration and firewall rules', settings);
 		if (!settings.enabled) {
 			stop_firewall();
 			last_blocking = {};
 		} else {
-			apply_firewall({ quick: false });
+			let rres = apply_firewall({ quick: false });
+			if (!rres || !rres.ok)
+				log_error('daemon', 'Reload apply_firewall failed: ' + ((rres && rres.error) || 'unknown'), settings);
 			let rules = load_rules(cursor);
 			rt = load_runtime();
 			last_blocking = sync_blocking_map(rules, rt, now_ts);
@@ -131,6 +139,8 @@ while (running) {
 
 		let eval_st = evaluate_rule_state(r, rt.rules[r.id], now_ts);
 		if (last_blocking[r.id] !== eval_st.blocking) {
+			log_info('daemon', sprintf('Rule "%s" (%s) state changed: blocking=%s status=%s',
+				r.name, r.id, eval_st.blocking ? 'true' : 'false', eval_st.status), settings);
 			state_changed = true;
 		}
 		last_blocking[r.id] = eval_st.blocking;
@@ -146,9 +156,11 @@ while (running) {
 
 	let flush_sec = ((settings.flush_interval > 0) ? settings.flush_interval : 15) * 60;
 	if ((now_ts - (rt.last_flush_ts || 0)) >= flush_sec) {
+		log_debug('daemon', 'Periodic flush of stats and runtime state to flash', settings);
 		flush_to_flash(rt, st, settings.stats_max_kb);
 	}
 }
 
 // Graceful shutdown: flush live RAM counters to flash
+log_info('daemon', 'Shutting down wrtguard daemon, flushing stats to flash', settings);
 flush_to_flash(load_runtime(), load_live_stats());

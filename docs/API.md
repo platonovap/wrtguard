@@ -306,7 +306,7 @@ Modes:
 Returns version, settings (`api_token_set` boolean, never leaks raw token!), OpenWrt release info, and `environment` (`fw4_active`, `wrtguard_table_active`, `dnsmasq_nftset`, `forkop_detected`, `forkop_running`, priorities).
 
 #### `PUT /v1/system/settings`
-Updates global settings (`enabled`, `lang`, `poll_interval`, `flush_interval`, `stats_retention_days`, `stats_max_kb`, `dns_intercept`, `block_doh`, `block_dot`, `block_quic`, `forkop_compat`, `api_enabled`, `api_auth_mode`, `api_token`, `update_mirror`, `update_proxy`, `lan_iface`).
+Updates global settings (`enabled`, `lang`, `poll_interval`, `flush_interval`, `stats_retention_days`, `stats_max_kb`, `dns_intercept`, `block_doh`, `block_dot`, `block_quic`, `forkop_compat`, `api_enabled`, `api_auth_mode`, `api_token`, `update_mirror`, `update_proxy`, `lan_iface`, `log_level`, `log_max_kb`, `log_rotate_count`).
 
 #### `POST /v1/system/update/check`
 Request: `{"mirror": "https://gh-proxy.com/https://github.com", "proxy": ""}`
@@ -325,3 +325,28 @@ Response `200`:
 Downloads the installer from the latest GitHub release; `version` selects the package release to install.
 Request: `{"mirror": "https://gh-proxy.com/https://github.com", "proxy": "", "version": "v1.0.1"}`
 Response `200`: `{"ok": true, "started": true, "log_path": "/tmp/wrtguard/update.log"}`
+
+---
+
+### 2.8. `logs`
+
+#### `GET /v1/logs`
+Optional query parameters: `lines=200` (`1..1000`), `level=error|warn|info|debug`.
+Response `200`:
+```json
+{
+  "ok": true,
+  "log_file": "/tmp/wrtguard/wrtguard.log",
+  "log_level": "info",
+  "log_max_kb": 256,
+  "log_rotate_count": 3,
+  "size_bytes": 1024,
+  "total_lines": 12,
+  "lines": ["2026-12-13 14:00:00 [INFO] [daemon] Starting wrtguard daemon (log_level=info)"],
+  "rotated_files": []
+}
+```
+
+#### `DELETE /v1/logs` / `POST /v1/logs/clear`
+Clears active and rotated log files in `/tmp/wrtguard/`.
+Response `200`: `{"ok": true}`

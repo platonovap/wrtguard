@@ -11,6 +11,7 @@ import { DOH_DOMAINS, DOH_IPV4, DOH_IPV6, list_presets } from 'wrtguard.presets'
 import { discover_devices, list_groups, resolve_rule_targets } from 'wrtguard.devices';
 import { evaluate_rule_state, load_runtime } from 'wrtguard.stats';
 import { validate_port_spec } from 'wrtguard.validate';
+import { log_error, log_info, log_debug } from 'wrtguard.logger';
 
 export function check_dnsmasq_nftset() {
 	let res = exec_capture('dnsmasq -v');
@@ -202,9 +203,9 @@ export function resolve_domains_to_cache(domains_list, max_lookups) {
 			for (let line in split(res.output, '\n')) {
 				if (index(line, 'Name:') >= 0) after_name = true;
 				if (!after_name) continue;
-				let m = match(line, /Address(?:\s+\d+)?:\s+([0-9a-fA-F.:]+)/);
+				let m = match(line, /Address(\s+\d+)?:\s+([0-9a-fA-F.:]+)/);
 				if (m) {
-					let addr = m[1];
+					let addr = m[2];
 					if (index(addr, ':') >= 0) {
 						if (!(addr in v6)) push(v6, addr);
 					} else {
@@ -294,6 +295,7 @@ export function stop_firewall() {
 		unlink(DNSMASQ_CONF);
 		exec_capture('/etc/init.d/dnsmasq restart');
 	}
+	log_info('nft', 'Firewall rules stopped and table deleted');
 	return true;
 };
 
@@ -704,6 +706,7 @@ export function apply_firewall(opts) {
 	// Atomic syntax validation BEFORE touching kernel table
 	let chk = exec_capture('nft -c -f ' + NFT_FILE);
 	if (chk.code != 0) {
+		log_error('nft', 'nft validation failed: ' + chk.output);
 		return {
 			ok: false,
 			error: 'nft validation failed: ' + chk.output
@@ -712,6 +715,7 @@ export function apply_firewall(opts) {
 
 	let app = exec_capture('nft -f ' + NFT_FILE);
 	if (app.code != 0) {
+		log_error('nft', 'nft apply failed: ' + app.output);
 		return {
 			ok: false,
 			error: 'nft apply failed: ' + app.output
@@ -727,6 +731,7 @@ export function apply_firewall(opts) {
 	}
 
 	write_dnsmasq_dropin(dns_lines);
+	log_info('nft', sprintf('Applied firewall ruleset (%d active rules, quick=%s)', length(expanded_rules), o.quick ? 'true' : 'false'));
 
 	return {
 		ok: true,

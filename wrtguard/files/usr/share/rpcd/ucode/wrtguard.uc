@@ -91,9 +91,17 @@ return {
 				enabled: true, lang: 'string', poll_interval: 0, flush_interval: 0,
 				stats_retention_days: 0, stats_max_kb: 0, dns_intercept: true, block_doh: true, block_dot: true,
 				block_quic: 'string', forkop_compat: true, api_enabled: true, api_auth_mode: 'string',
-				api_token: 'string', update_mirror: 'string', update_proxy: 'string', lan_iface: 'string'
+				api_token: 'string', update_mirror: 'string', update_proxy: 'string', lan_iface: 'string',
+				log_level: 'string', log_max_kb: 0, log_rotate_count: 0
 			},
 			call: function(req) { return api.api_system_save_settings(req.args); }
+		},
+		logs_get: {
+			args: { lines: 0, level: 'string' },
+			call: function(req) { return api.api_logs_get(req.args); }
+		},
+		logs_clear: {
+			call: function() { return api.api_logs_clear(); }
 		},
 		system_check_update: {
 			args: { mirror: 'string', proxy: 'string' },

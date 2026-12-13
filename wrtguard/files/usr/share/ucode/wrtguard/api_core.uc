@@ -14,6 +14,7 @@ import {
 	load_runtime, query_stats
 } from 'wrtguard.stats';
 import { validate_rule } from 'wrtguard.validate';
+import { clear_logs, log_info, read_logs } from 'wrtguard.logger';
 
 function get_openwrt_release() {
 	let raw = readfile('/etc/openwrt_release');
@@ -34,9 +35,8 @@ function get_openwrt_release() {
 };
 
 function signal_reload() {
-	let res = exec_capture('/usr/bin/wrtguardctl reload');
-	if (res.code != 0)
-		apply_firewall({ quick: false });
+	// Run reload asynchronously so ubus/HTTP API calls never time out on DNS pre-resolution
+	system('/usr/bin/wrtguardctl reload >/dev/null 2>&1 &');
 };
 
 function save_rule_to_uci(cursor, id, rule) {
@@ -161,6 +161,7 @@ export function api_group_delete(params) {
 		return { ok: false, error: tr(settings.lang, 'group_not_found'), code: 'NOT_FOUND' };
 	cursor.delete('wrtguard', id);
 	cursor.commit('wrtguard');
+	log_info('api', 'Deleted rule ' + id, settings);
 	signal_reload();
 	return { ok: true, deleted: id };
 };
@@ -199,6 +200,7 @@ export function api_rule_save(params) {
 	let id = rule.id ? sanitize_id(rule.id) : ('rule_' + sanitize_id(rule.name) + '_' + sprintf('%d', time() % 100000));
 	save_rule_to_uci(cursor, id, rule);
 	cursor.commit('wrtguard');
+	log_info('api', 'Saved rule ' + id + ' (' + rule.name + ')', settings);
 	signal_reload();
 
 	rule.id = id;
@@ -216,6 +218,7 @@ export function api_rule_delete(params) {
 		return { ok: false, error: tr(settings.lang, 'rule_not_found'), code: 'NOT_FOUND' };
 	cursor.delete('wrtguard', id);
 	cursor.commit('wrtguard');
+	log_info('api', 'Deleted rule ' + id, settings);
 	signal_reload();
 	return { ok: true, deleted: id };
 };
@@ -238,6 +241,7 @@ export function api_rule_toggle(params) {
 	let next_val = (p.value != null) ? to_bool(p.value, !cur) : !cur;
 	cursor.set('wrtguard', id, field, next_val ? '1' : '0');
 	cursor.commit('wrtguard');
+	log_info('api', 'Toggled rule ' + id + ' ' + field + '=' + (next_val ? '1' : '0'), settings);
 	signal_reload();
 
 	return { ok: true, id: id, field: field, value: next_val };
@@ -291,8 +295,11 @@ export function api_preset_apply(params) {
 		return { ok: false, error: tr(settings.lang, 'empty_targets'), code: 'INVALID_ARGUMENT' };
 
 	let loc = localize_preset(preset, settings.lang);
+	let rule_name = p.name ? trim('' + p.name) : (loc.name + ' (' + join(', ', targets) + ')');
+	if (length(rule_name) > 80)
+		rule_name = substr(rule_name, 0, 77) + '...';
 	let rule_input = {
-		name: p.name || (loc.name + ' (' + join(', ', targets) + ')'),
+		name: rule_name,
 		enabled: true,
 		paused: false,
 		emergency_block: false,
@@ -407,7 +414,10 @@ export function api_system_status() {
 			api_token_set: (settings.api_token !== ''),
 			update_mirror: settings.update_mirror,
 			update_proxy: settings.update_proxy,
-			lan_iface: settings.lan_iface
+			lan_iface: settings.lan_iface,
+			log_level: settings.log_level,
+			log_max_kb: settings.log_max_kb,
+			log_rotate_count: settings.log_rotate_count
 		},
 		openwrt: rel,
 		environment: env
@@ -444,10 +454,35 @@ export function api_system_save_settings(params) {
 	if (p.update_mirror != null) cursor.set('wrtguard', 'settings', 'update_mirror', trim('' + p.update_mirror));
 	if (p.update_proxy != null) cursor.set('wrtguard', 'settings', 'update_proxy', trim('' + p.update_proxy));
 	if (p.lan_iface != null) cursor.set('wrtguard', 'settings', 'lan_iface', trim('' + p.lan_iface));
+	if (p.log_level in ['off', 'error', 'warn', 'info', 'debug'])
+		cursor.set('wrtguard', 'settings', 'log_level', p.log_level);
+	if (p.log_max_kb != null) {
+		let lkb = to_int(p.log_max_kb, 256);
+		if (lkb < 16) lkb = 16;
+		if (lkb > 4096) lkb = 4096;
+		cursor.set('wrtguard', 'settings', 'log_max_kb', '' + lkb);
+	}
+	if (p.log_rotate_count != null) {
+		let lrc = to_int(p.log_rotate_count, 3);
+		if (lrc < 0) lrc = 0;
+		if (lrc > 10) lrc = 10;
+		cursor.set('wrtguard', 'settings', 'log_rotate_count', '' + lrc);
+	}
 
 	cursor.commit('wrtguard');
+	log_info('api', 'System settings updated');
 	signal_reload();
 	return api_system_status();
+};
+
+export function api_logs_get(params) {
+	let p = params || {};
+	return read_logs(p.lines, p.level);
+};
+
+export function api_logs_clear() {
+	clear_logs();
+	return { ok: true };
 };
 
 function sanitize_url(raw) {

@@ -8,12 +8,23 @@ return view.extend({
 	handleSave: null,
 	handleReset: null,
 
+	todayIso: function() {
+		var d = new Date();
+		var y = d.getFullYear();
+		var m = String(d.getMonth() + 1).padStart(2, '0');
+		var day = String(d.getDate()).padStart(2, '0');
+		return y + '-' + m + '-' + day;
+	},
+
 	load: function() {
 		wg.ensureCss();
+		var today = this.todayIso();
 		return Promise.all([
 			wg.rpc.systemStatus(),
-			wg.rpc.statsGet('', '', '', ''),
-			wg.rpc.devicesList()
+			wg.rpc.statsGet(today, today, '', ''),
+			wg.rpc.devicesList(),
+			wg.rpc.rulesList(),
+			wg.rpc.presetsList()
 		]);
 	},
 
@@ -57,11 +68,48 @@ return view.extend({
 	render: function(data) {
 		var sysRes = data[0] || {};
 		var statsRes = data[1] || {};
+		var devRes = data[2] || {};
+		var ruleRes = data[3] || {};
+		var presetRes = data[4] || {};
 		if (sysRes.settings && sysRes.settings.lang)
 			wg.setLang(sysRes.settings.lang);
 
-		var fromIn = E('input', { 'type': 'date' });
-		var toIn = E('input', { 'type': 'date' });
+		var today = this.todayIso();
+		var fromIn = E('input', { 'type': 'date', 'value': today });
+		var toIn = E('input', { 'type': 'date', 'value': today });
+
+		var devSel = E('select', {}, [E('option', { 'value': '' }, wg.t('all_items'))]);
+		var seenDevs = {};
+		var addDevOpt = function(val, label) {
+			if (!val || seenDevs[val]) return;
+			seenDevs[val] = true;
+			devSel.appendChild(E('option', { 'value': val }, label || val));
+		};
+		((devRes && devRes.devices) || []).forEach(function(d) {
+			var v = d.hostname || d.ip || d.mac;
+			addDevOpt(v, (d.display_name || v) + (d.ip ? ' (' + d.ip + ')' : ''));
+		});
+		Object.keys((statsRes && statsRes.by_device) || {}).forEach(function(dk) {
+			addDevOpt(dk, dk);
+		});
+
+		var svcSel = E('select', {}, [E('option', { 'value': '' }, wg.t('all_items'))]);
+		var seenSvcs = {};
+		var addSvcOpt = function(val, label) {
+			if (!val || seenSvcs[val]) return;
+			seenSvcs[val] = true;
+			svcSel.appendChild(E('option', { 'value': val }, label || val));
+		};
+		((ruleRes && ruleRes.rules) || []).forEach(function(r) {
+			addSvcOpt(r.name, r.name);
+		});
+		((presetRes && presetRes.presets) || []).forEach(function(p) {
+			addSvcOpt(p.id, p.name ? (p.name + ' (' + p.id + ')') : p.id);
+		});
+		Object.keys((statsRes && statsRes.by_service) || {}).forEach(function(sk) {
+			addSvcOpt(sk, sk);
+		});
+
 		var devIn = E('input', { 'type': 'text', 'placeholder': wg.t('device_filter') });
 		var svcIn = E('input', { 'type': 'text', 'placeholder': wg.t('service_filter') });
 		var daysIn = E('input', { 'type': 'number', 'min': '0', 'max': '365', 'value': '30', 'style': 'width:76px;' });
@@ -73,6 +121,15 @@ return view.extend({
 				.then(function(res) { self.renderTable(tableBox, res); });
 		};
 
+		devSel.addEventListener('change', function() {
+			devIn.value = devSel.value;
+			loadFiltered();
+		});
+		svcSel.addEventListener('change', function() {
+			svcIn.value = svcSel.value;
+			loadFiltered();
+		});
+
 		this.renderTable(tableBox, statsRes);
 
 		return E('div', { 'class': 'wg-wrap' }, [
@@ -82,8 +139,8 @@ return view.extend({
 			E('div', { 'class': 'wg-form-grid' }, [
 				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('date_from')), fromIn]),
 				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('date_to')), toIn]),
-				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('device_filter')), devIn]),
-				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('service_filter')), svcIn])
+				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('device_filter')), devSel, devIn]),
+				E('div', { 'class': 'wg-field' }, [E('label', {}, wg.t('service_filter')), svcSel, svcIn])
 			]),
 			E('div', { 'class': 'wg-actions', 'style': 'margin-bottom:14px;' }, [
 				E('button', { 'class': 'cbi-button cbi-button-action', 'click': loadFiltered }, wg.t('filter_btn')),

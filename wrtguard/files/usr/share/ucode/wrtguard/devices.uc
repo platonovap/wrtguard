@@ -2,7 +2,7 @@
 
 import { readfile } from 'fs';
 import * as uci from 'uci';
-import { exec_capture, split_list } from 'wrtguard.common';
+import { exec_capture, get_settings, split_list } from 'wrtguard.common';
 import { validate_mac } from 'wrtguard.validate';
 
 function parse_dhcp_leases() {
@@ -87,7 +87,31 @@ function parse_uci_static_hosts(cursor) {
 	return list;
 };
 
+function get_allowed_lan_devs(cursor) {
+	let s = get_settings(cursor);
+	let ifaces = [];
+	for (let i in split_list(s.lan_iface)) {
+		if (!(i in ifaces)) push(ifaces, i);
+	}
+	let c = cursor || uci.cursor();
+	c.load('network');
+	let lan = c.get_all('network', 'lan');
+	if (lan && lan.device && !(lan.device in ifaces))
+		push(ifaces, lan.device);
+	if (length(ifaces) == 0)
+		push(ifaces, 'br-lan');
+	return ifaces;
+};
+
+function is_lan_or_wifi_dev(dev, lan_ifaces) {
+	if (!dev) return false;
+	if (dev in lan_ifaces) return true;
+	return !!(match(dev, /^(br-lan|wlan|phy|ath|ra|ap)/));
+};
+
 export function discover_devices(cursor) {
+	let c = cursor || uci.cursor();
+	let lan_ifaces = get_allowed_lan_devs(c);
 	let by_mac = {};
 	let ensure = function(mac) {
 		if (!by_mac[mac]) {
@@ -112,7 +136,9 @@ export function discover_devices(cursor) {
 		}
 	};
 
-	for (let h in parse_uci_static_hosts(cursor)) {
+	// Only include devices to which this router assigned an IP (static DHCP or active DHCP lease).
+	// Pass-through / switch-only devices seen only in ARP/neighbor tables are intentionally ignored.
+	for (let h in parse_uci_static_hosts(c)) {
 		let d = ensure(h.mac);
 		if (h.hostname && !d.hostname) d.hostname = h.hostname;
 		add_ip(d, h.ip);
@@ -127,8 +153,12 @@ export function discover_devices(cursor) {
 		if (!('dhcp' in d.sources)) push(d.sources, 'dhcp');
 	}
 
+	// Enrich online/interface/IPv6 state from ip neigh ONLY for already-assigned LAN/Wi-Fi devices
 	for (let n in parse_ip_neigh()) {
-		let d = ensure(n.mac);
+		if (!is_lan_or_wifi_dev(n.dev, lan_ifaces))
+			continue;
+		let d = by_mac[n.mac];
+		if (!d) continue;
 		add_ip(d, n.ip);
 		if (n.online) d.online = true;
 		if (n.dev) d.iface = n.dev;
@@ -189,19 +219,32 @@ export function resolve_rule_targets(rule, devices, groups_map) {
 		}
 	};
 
+	let known_macs = {};
+	let known_ips = {};
+	for (let d in (devices || [])) {
+		if (d.mac) known_macs[lc(d.mac)] = d;
+		for (let ip4 in (d.ips || [])) known_ips[lc(ip4)] = d;
+		for (let ip6 in (d.ipv6s || [])) known_ips[lc(ip6)] = d;
+	}
+
 	let match_token = function(tok) {
 		let lt = lc(trim(tok));
 		let mac_direct = validate_mac(lt);
 		if (mac_direct) {
-			add_mac(mac_direct);
+			let d = known_macs[mac_direct];
+			if (d) {
+				add_mac(mac_direct);
+				for (let ip4 in (d.ips || [])) add_ip(ip4);
+				for (let ip6 in (d.ipv6s || [])) add_ip(ip6);
+			}
 			return;
 		}
 		if (match(lt, /^\d+\.\d+\.\d+\.\d+(\/\d+)?$/) || index(lt, ':') >= 0) {
-			add_ip(lt);
-			// Also attach MAC if known for this IP to resist IP change
-			for (let d in devices) {
-				if (lt in d.ips || lt in d.ipv6s)
-					add_mac(d.mac);
+			if (index(lt, '/') >= 0) {
+				add_ip(lt);
+			} else if (known_ips[lt]) {
+				add_ip(lt);
+				add_mac(known_ips[lt].mac);
 			}
 			return;
 		}

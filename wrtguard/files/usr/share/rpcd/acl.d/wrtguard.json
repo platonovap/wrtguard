@@ -13,7 +13,8 @@
 					"quota_status",
 					"stats_get",
 					"system_status",
-					"system_check_update"
+					"system_check_update",
+					"logs_get"
 				]
 			}
 		},
@@ -30,7 +31,8 @@
 					"quota_bonus",
 					"stats_clear",
 					"system_save_settings",
-					"system_do_update"
+					"system_do_update",
+					"logs_clear"
 				]
 			}
 		}

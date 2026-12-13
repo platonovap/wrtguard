@@ -154,8 +154,8 @@ export function prune_old_files(retention_days) {
 		let files = lsdir(dir);
 		if (!files) continue;
 		for (let f in files) {
-			let m = match(f, /^(?:daily_)?(\d{4}-\d{2}-\d{2})\.json$/);
-			if (m && m[1] < cutoff_date) {
+			let m = match(f, /^(daily_)?(\d{4}-\d{2}-\d{2})\.json$/);
+			if (m && m[2] < cutoff_date) {
 				unlink(dir + '/' + f);
 			}
 		}

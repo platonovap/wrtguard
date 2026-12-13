@@ -108,7 +108,9 @@ return view.extend({
 				if (res && res.ok)
 					ui.addNotification(null, E('p', wg.t('applied_ok') + ': ' + p.name));
 				else
-					ui.addNotification(null, E('p', (res && res.error) || 'Error'), 'error');
+					ui.addNotification(null, E('p', (res && res.error) || wg.t('err_generic')), 'error');
+			}, function(err) {
+				ui.addNotification(null, E('p', (err && err.message) || wg.t('err_generic')), 'error');
 			});
 		};
 
@@ -146,8 +148,10 @@ return view.extend({
 
 		return E('div', { 'class': 'wg-wrap' }, [
 			E('div', { 'class': 'wg-header' }, [
-				E('h2', {}, wg.t('presets_title')),
-				E('div', { 'class': 'wg-field', 'style': 'min-width:250px;' }, [
+				E('h2', {}, wg.t('presets_title'))
+			]),
+			E('div', { 'class': 'wg-form-grid' }, [
+				E('div', { 'class': 'wg-field' }, [
 					E('label', {}, wg.t('apply_to_device')),
 					targetSel
 				])

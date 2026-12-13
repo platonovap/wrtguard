@@ -65,6 +65,7 @@ define Package/wrtguard/install
 
 	$(INSTALL_DIR) $(1)/usr/share/ucode/wrtguard
 	$(INSTALL_DATA) ./files/usr/share/ucode/wrtguard/common.uc $(1)/usr/share/ucode/wrtguard/common.uc
+	$(INSTALL_DATA) ./files/usr/share/ucode/wrtguard/logger.uc $(1)/usr/share/ucode/wrtguard/logger.uc
 	$(INSTALL_DATA) ./files/usr/share/ucode/wrtguard/validate.uc $(1)/usr/share/ucode/wrtguard/validate.uc
 	$(INSTALL_DATA) ./files/usr/share/ucode/wrtguard/presets.uc $(1)/usr/share/ucode/wrtguard/presets.uc
 	$(INSTALL_DATA) ./files/usr/share/ucode/wrtguard/devices.uc $(1)/usr/share/ucode/wrtguard/devices.uc

@@ -47,6 +47,8 @@ const BUILTIN_CATEGORIES = [
 			'googlevideo.com', 'ytimg.com', 'ggpht.com', 'yt3.ggpht.com', 'yt4.ggpht.com',
 			'youtubei.googleapis.com', 'youtube.googleapis.com', 'youtube-nocookie.com',
 			'yt3.googleusercontent.com', 'gvt1.com', 'gvt2.com',
+			'wide-youtube.l.google.com', 'redirector.googlevideo.com',
+			'suggestqueries.google.com', 'suggestqueries-clients6.google.com',
 			'tiktok.com', 'tiktokv.com', 'tiktokcdn.com', 'musical.ly', 'byteoversea.com',
 			'twitch.tv', 'ttvnw.net', 'jtvnw.net',
 			'vkvideo.ru', 'rutube.ru', 'rtbcdn.ru',

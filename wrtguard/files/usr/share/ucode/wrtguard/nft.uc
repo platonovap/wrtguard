@@ -576,27 +576,19 @@ export function apply_firewall(opts) {
 				}
 			}
 		} else {
-			// Rule is currently allowed: attach accounting counters in acct_guard
+			// Rule is currently allowed: attach accounting counters in acct_guard (prerouting -175, before forkop TPROXY)
 			for (let sp in src_preds) {
 				if (is_full) {
-					push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp.expr + ' counter comment "wg_acct:' + r.id + '"');
+					if (sp.family === 'any' || sp.family === 'v4')
+						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr != @local_nets_v4 counter comment "wg_acct:' + r.id + '"');
+					if (sp.family === 'any' || sp.family === 'v6')
+						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr != @local_nets_v6 counter comment "wg_acct:' + r.id + '"');
 				} else {
 					if (sp.family === 'any' || sp.family === 'v4')
-						push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_v4_set + ' counter comment "wg_acct:' + r.id + '"');
+						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip daddr @' + dst_v4_set + ' counter comment "wg_acct:' + r.id + '"');
 					if (sp.family === 'any' || sp.family === 'v6')
-						push(acct_rules, '\t\tiifname @lan_ifaces oifname != @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_v6_set + ' counter comment "wg_acct:' + r.id + '"');
+						push(acct_rules, '\t\tiifname @lan_ifaces ' + sp.expr + ' ip6 daddr @' + dst_v6_set + ' counter comment "wg_acct:' + r.id + '"');
 				}
-			}
-			if (!is_full) {
-				if (length(t.ips_v4) > 0)
-					push(acct_rules, '\t\tiifname != @lan_ifaces oifname @lan_ifaces ip daddr @' + src_v4_set + ' ip saddr @' + dst_v4_set + ' counter comment "wg_acct:' + r.id + '"');
-				if (length(t.ips_v6) > 0)
-					push(acct_rules, '\t\tiifname != @lan_ifaces oifname @lan_ifaces ip6 daddr @' + src_v6_set + ' ip6 saddr @' + dst_v6_set + ' counter comment "wg_acct:' + r.id + '"');
-			} else {
-				if (length(t.ips_v4) > 0)
-					push(acct_rules, '\t\tiifname != @lan_ifaces oifname @lan_ifaces ip daddr @' + src_v4_set + ' counter comment "wg_acct:' + r.id + '"');
-				if (length(t.ips_v6) > 0)
-					push(acct_rules, '\t\tiifname != @lan_ifaces oifname @lan_ifaces ip6 daddr @' + src_v6_set + ' counter comment "wg_acct:' + r.id + '"');
 			}
 		}
 	}
@@ -691,9 +683,9 @@ export function apply_firewall(opts) {
 	}
 	push(lines, '\t}');
 
-	// Chain 3: acct_guard (priority -15: counts active traffic for quota & stats)
+	// Chain 3: acct_guard (priority -175: counts active traffic before forkop TPROXY/mangle -150)
 	push(lines, '\tchain acct_guard {');
-	push(lines, '\t\ttype filter hook forward priority -15; policy accept;');
+	push(lines, '\t\ttype filter hook prerouting priority -175; policy accept;');
 	for (let ar in acct_rules) push(lines, ar);
 	push(lines, '\t}');
 

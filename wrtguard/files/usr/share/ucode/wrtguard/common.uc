@@ -144,7 +144,7 @@ export function get_settings(cursor) {
 		dns_intercept: to_bool(s.dns_intercept, true),
 		block_doh: to_bool(s.block_doh, true),
 		block_dot: to_bool(s.block_dot, true),
-		block_quic: (s.block_quic === 'all' || s.block_quic === 'off') ? s.block_quic : 'blocked',
+		block_quic: (s.block_quic === 'blocked' || s.block_quic === 'off') ? s.block_quic : 'all',
 		forkop_compat: to_bool(s.forkop_compat, true),
 		api_enabled: to_bool(s.api_enabled, true),
 		api_auth_mode: (s.api_auth_mode === 'token' || s.api_auth_mode === 'ubus') ? s.api_auth_mode : 'both',

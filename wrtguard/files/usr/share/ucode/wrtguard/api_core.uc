@@ -315,7 +315,7 @@ export function api_preset_apply(params) {
 		daily_limit_min: preset.daily_limit_min || 0,
 		doh_block: true,
 		dot_block: true,
-		quic_block: (settings.block_quic === 'all' || settings.block_quic === 'off') ? settings.block_quic : 'all'
+		quic_block: (settings.block_quic === 'all' || settings.block_quic === 'off') ? settings.block_quic : 'blocked'
 	};
 
 	return api_rule_save(rule_input);

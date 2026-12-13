@@ -17,7 +17,8 @@ export function check_dnsmasq_nftset() {
 	let res = exec_capture('dnsmasq -v');
 	if (res.code != 0 || !res.output)
 		return false;
-	return index(res.output, 'nftset') >= 0;
+	let tokens = split(res.output, /[ \t\r\n]+/);
+	return ('nftset' in tokens) && !('no-nftset' in tokens);
 };
 
 export function get_lan_interfaces(cursor, settings) {
@@ -331,6 +332,28 @@ function remove_dnsmasq_dropins(dirs) {
 	return removed;
 };
 
+function validate_dnsmasq_config(dirs) {
+	let tested = false;
+	let var_files = lsdir('/var/etc');
+	if (var_files) {
+		for (let fn in var_files) {
+			if (!match(fn, /^dnsmasq\.conf\./)) continue;
+			tested = true;
+			let tr = exec_capture('dnsmasq --test --conf-file=/var/etc/' + fn);
+			if (tr.code != 0)
+				return { ok: false, error: tr.output || 'dnsmasq --test failed' };
+		}
+	}
+	if (!tested) {
+		for (let dir in (dirs || [])) {
+			let tr = exec_capture('dnsmasq --test --conf-dir=' + dir);
+			if (tr.code != 0)
+				return { ok: false, error: tr.output || 'dnsmasq --test failed' };
+		}
+	}
+	return { ok: true };
+};
+
 function write_dnsmasq_dropin(dns_lines, cursor) {
 	let has_nftset = check_dnsmasq_nftset();
 	let dirs = get_dnsmasq_conf_dirs(cursor);
@@ -353,6 +376,13 @@ function write_dnsmasq_dropin(dns_lines, cursor) {
 	}
 	if (!changed)
 		return true;
+
+	let chk = validate_dnsmasq_config(dirs);
+	if (!chk.ok) {
+		remove_dnsmasq_dropins(dirs);
+		log_error('nft', 'dnsmasq config validation failed, removed drop-in: ' + chk.error);
+		return false;
+	}
 
 	log_info('nft', 'Updated dnsmasq nftset drop-in in ' + join(', ', dirs));
 	exec_capture('/etc/init.d/dnsmasq restart');
@@ -384,6 +414,7 @@ export function apply_firewall(opts) {
 		block_doh: to_bool(cfg.block_doh, true),
 		block_dot: to_bool(cfg.block_dot, true),
 		block_quic: (cfg.block_quic === 'all' || cfg.block_quic === 'off') ? cfg.block_quic : 'blocked',
+		forkop_compat: to_bool(cfg.forkop_compat, true),
 		lan_iface: cfg.lan_iface || 'br-lan'
 	};
 
@@ -503,6 +534,7 @@ function filter_host_ips(arr) {
 	let prerouting_rules = [];
 	let forward_rules = [];
 	let acct_rules = [];
+	let controlled_macs = [];
 
 	for (let er in expanded_rules) {
 		let r = er.rule;
@@ -513,6 +545,7 @@ function filter_host_ips(arr) {
 
 		let has_targets = (length(t.macs) > 0 || length(t.ips_v4) > 0 || length(t.ips_v6) > 0);
 		if (!has_targets) continue;
+		controlled_macs = merge_unique(controlled_macs, t.macs);
 
 		// Source sets per rule
 		let src_mac_set = 'src_' + sid + '_mac';
@@ -696,11 +729,10 @@ function filter_host_ips(arr) {
 		}
 	}
 
-	// Per-device general internet accounting counters in acct_guard (never affects rule quotas)
-	for (let dev in devices) {
-		if (!dev || !dev.mac) continue;
-		push(acct_rules, '\t\tiifname @lan_ifaces ether saddr ' + dev.mac + ' ip daddr != @local_nets_v4 counter comment "wg_dev:' + dev.mac + '"');
-		push(acct_rules, '\t\tiifname @lan_ifaces ether saddr ' + dev.mac + ' ip6 daddr != @local_nets_v6 counter comment "wg_dev:' + dev.mac + '"');
+	// General internet accounting counters ONLY for controlled devices that have active rules
+	for (let mac in controlled_macs) {
+		push(acct_rules, '\t\tiifname @lan_ifaces ether saddr ' + mac + ' ip daddr != @local_nets_v4 counter comment "wg_dev:' + mac + '"');
+		push(acct_rules, '\t\tiifname @lan_ifaces ether saddr ' + mac + ' ip6 daddr != @local_nets_v6 counter comment "wg_dev:' + mac + '"');
 	}
 
 	// Emit helper sets for DNS / DoH / DoT / QUIC anti-bypass
@@ -776,22 +808,35 @@ function filter_host_ips(arr) {
 	for (let pr in prerouting_rules) push(lines, pr);
 	push(lines, '\t}');
 
-	// Chain 2: dns_nat (priority -120: BEFORE forkop dstnat -100, intercepts ONLY controlled devices)
-	push(lines, '\tchain dns_nat {');
-	push(lines, '\t\ttype nat hook prerouting priority -120; policy accept;');
-	if (length(dns_macs) > 0) {
-		push(lines, '\t\tiifname @lan_ifaces ether saddr @dns_mac udp dport 53 counter redirect to :53 comment "wg_dns"');
-		push(lines, '\t\tiifname @lan_ifaces ether saddr @dns_mac tcp dport 53 counter redirect to :53 comment "wg_dns"');
+	let tables_chk = exec_capture('nft list tables').output || '';
+	let has_forkop = !!(
+		stat('/etc/init.d/forkop') || stat('/usr/bin/forkop') || stat('/usr/lib/forkop') ||
+		index(tables_chk, 'forkop') >= 0 || index(tables_chk, 'Forkop') >= 0 || index(tables_chk, 'podkop') >= 0
+	);
+	let dns_nat_prio_line = (settings.forkop_compat && has_forkop)
+		? '\t\ttype nat hook prerouting priority -90; policy accept;'
+		: '\t\ttype nat hook prerouting priority -120; policy accept;';
+
+	// Chain 2: dns_nat (runs after forkop dstnat when forkop is active to avoid DNS conflicts; intercepts external port 53 ONLY for controlled devices)
+	if (length(dns_macs) > 0 || length(dns_v4s) > 0 || length(dns_v6s) > 0) {
+		push(lines, '\tchain dns_nat {');
+		push(lines, dns_nat_prio_line);
+		if (length(dns_macs) > 0) {
+			push(lines, '\t\tiifname @lan_ifaces ether saddr @dns_mac ip daddr != @local_nets_v4 udp dport 53 counter redirect to :53 comment "wg_dns"');
+			push(lines, '\t\tiifname @lan_ifaces ether saddr @dns_mac ip daddr != @local_nets_v4 tcp dport 53 counter redirect to :53 comment "wg_dns"');
+			push(lines, '\t\tiifname @lan_ifaces ether saddr @dns_mac ip6 daddr != @local_nets_v6 udp dport 53 counter redirect to :53 comment "wg_dns"');
+			push(lines, '\t\tiifname @lan_ifaces ether saddr @dns_mac ip6 daddr != @local_nets_v6 tcp dport 53 counter redirect to :53 comment "wg_dns"');
+		}
+		if (length(dns_v4s) > 0) {
+			push(lines, '\t\tiifname @lan_ifaces ip saddr @dns_v4 ip daddr != @local_nets_v4 udp dport 53 counter redirect to :53 comment "wg_dns"');
+			push(lines, '\t\tiifname @lan_ifaces ip saddr @dns_v4 ip daddr != @local_nets_v4 tcp dport 53 counter redirect to :53 comment "wg_dns"');
+		}
+		if (length(dns_v6s) > 0) {
+			push(lines, '\t\tiifname @lan_ifaces ip6 saddr @dns_v6 ip6 daddr != @local_nets_v6 udp dport 53 counter redirect to :53 comment "wg_dns"');
+			push(lines, '\t\tiifname @lan_ifaces ip6 saddr @dns_v6 ip6 daddr != @local_nets_v6 tcp dport 53 counter redirect to :53 comment "wg_dns"');
+		}
+		push(lines, '\t}');
 	}
-	if (length(dns_v4s) > 0) {
-		push(lines, '\t\tiifname @lan_ifaces ip saddr @dns_v4 udp dport 53 counter redirect to :53 comment "wg_dns"');
-		push(lines, '\t\tiifname @lan_ifaces ip saddr @dns_v4 tcp dport 53 counter redirect to :53 comment "wg_dns"');
-	}
-	if (length(dns_v6s) > 0) {
-		push(lines, '\t\tiifname @lan_ifaces ip6 saddr @dns_v6 udp dport 53 counter redirect to :53 comment "wg_dns"');
-		push(lines, '\t\tiifname @lan_ifaces ip6 saddr @dns_v6 tcp dport 53 counter redirect to :53 comment "wg_dns"');
-	}
-	push(lines, '\t}');
 
 	// Chain 3: acct_guard (priority -175: counts active traffic before forkop TPROXY/mangle -150)
 	push(lines, '\tchain acct_guard {');
@@ -1025,16 +1070,20 @@ export function detect_environment() {
 	let ps_res = exec_capture('ps w');
 	let ps_out = ps_res.output || '';
 	let forkop_running = (index(ps_out, 'forkop') >= 0 || index(ps_out, 'sing-box') >= 0 || has_forkop_tbl);
-	let forkop_installed = !!(stat('/etc/init.d/forkop') || stat('/usr/bin/forkop') || stat('/usr/lib/forkop'));
+	let forkop_installed = !!(stat('/etc/init.d/forkop') || stat('/usr/bin/forkop') || stat('/usr/lib/forkop') || stat('/etc/init.d/podkop'));
+	let forkop_any = forkop_installed || forkop_running;
+	let c = uci.cursor();
+	c.load('wrtguard');
+	let compat_on = to_bool(c.get('wrtguard', 'settings', 'forkop_compat'), true);
 
 	return {
 		fw4_active: has_fw4,
 		wrtguard_table_active: has_wrtguard,
 		dnsmasq_nftset: check_dnsmasq_nftset(),
-		forkop_detected: forkop_installed || forkop_running,
+		forkop_detected: forkop_any,
 		forkop_running: forkop_running,
 		priority_prerouting: -180,
-		priority_dns_nat: -120,
+		priority_dns_nat: (forkop_any && compat_on) ? -90 : -120,
 		priority_forward: -10,
 		compatible: true
 	};

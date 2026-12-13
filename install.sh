@@ -307,7 +307,7 @@ install_deps() {
 	fi
 
 	if command -v dnsmasq >/dev/null 2>&1; then
-		if ! dnsmasq -v 2>&1 | grep -q 'nftset'; then
+		if ! dnsmasq -v 2>&1 | grep -Eq '(^|[[:space:]])nftset([[:space:]]|$)'; then
 			if [ "$WITH_DNSMASQ_FULL" -eq 1 ]; then
 				if [ "$PKG_MGR" = "apk" ]; then
 					apk add dnsmasq-full >/dev/null 2>&1 || {

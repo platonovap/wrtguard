@@ -53,12 +53,14 @@ jobs:
           OPENWRT_VER: ${{ matrix.openwrt_ver }}
           SDK_URL: ${{ matrix.sdk_url }}
           LUCI_BRANCH: ${{ matrix.luci_branch }}
+          RELEASE_VER: ${{ inputs.release_tag || github.ref_name }}
         run: |
           chmod +x packaging/build-sdk.sh
           ./packaging/build-sdk.sh \
             --openwrt "$OPENWRT_VER" \
             --sdk-url "$SDK_URL" \
             --luci-branch "$LUCI_BRANCH" \
+            --version "$RELEASE_VER" \
             --out dist
 
       - name: Upload package artifacts

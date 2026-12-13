@@ -9,6 +9,7 @@ set -Eeuo pipefail
 OPENWRT_VER=""
 SDK_URL=""
 LUCI_BRANCH=""
+PKG_VER=""
 WORK_DIR="${WORK_DIR:-$(pwd)/build/sdk}"
 OUT_DIR="${OUT_DIR:-$(pwd)/dist}"
 REPO_ROOT="$(pwd)"
@@ -18,10 +19,19 @@ while [ $# -gt 0 ]; do
 		--openwrt) OPENWRT_VER="$2"; shift 2 ;;
 		--sdk-url) SDK_URL="$2"; shift 2 ;;
 		--luci-branch) LUCI_BRANCH="$2"; shift 2 ;;
+		--version) PKG_VER="$2"; shift 2 ;;
 		--out) OUT_DIR="$2"; shift 2 ;;
 		*) echo "Unknown arg: $1" >&2; exit 1 ;;
 	esac
 done
+
+if [ -z "$PKG_VER" ]; then
+	PKG_VER="$(git -C "$REPO_ROOT" describe --tags --exact-match 2>/dev/null || true)"
+fi
+PKG_VER="${PKG_VER#v}"
+if [ -z "$PKG_VER" ] || ! printf '%s' "$PKG_VER" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?([.-][A-Za-z0-9]+)*$'; then
+	PKG_VER="1.0.0"
+fi
 
 if [ -z "$OPENWRT_VER" ] || [ -z "$SDK_URL" ] || [ -z "$LUCI_BRANCH" ]; then
 	echo "Missing required flags: --openwrt, --sdk-url, --luci-branch" >&2
@@ -67,6 +77,8 @@ cat > feeds.conf <<EOF
 src-link luci ${LUCI_DIR}
 EOF
 
+rm -rf "${SDK_DIR}/bin/packages" "${SDK_DIR}/build_dir/target-"* "${SDK_DIR}/tmp" "${SDK_DIR}/logs"
+rm -rf "${OUT_DIR:?}"/*
 rm -rf feeds/luci package/wrtguard package/luci-app-wrtguard
 ./scripts/feeds update luci
 ./scripts/feeds install -p luci luci-base
@@ -88,9 +100,9 @@ CONFIG_PACKAGE_luci-app-wrtguard=m
 EOF
 make defconfig >/dev/null 2>&1 || true
 
-echo "==> Compiling wrtguard & luci-app-wrtguard for OpenWrt ${OPENWRT_VER}..."
-make package/wrtguard/compile V=s
-make package/luci-app-wrtguard/compile V=s
+echo "==> Compiling wrtguard & luci-app-wrtguard v${PKG_VER} for OpenWrt ${OPENWRT_VER}..."
+make package/wrtguard/compile PKG_VERSION="$PKG_VER" V=s
+make package/luci-app-wrtguard/compile PKG_VERSION="$PKG_VER" V=s
 
 echo "==> Collecting built packages..."
 find bin/packages -type f \( -name 'wrtguard*.ipk' -o -name 'luci-app-wrtguard*.ipk' -o -name 'luci-i18n-wrtguard*.ipk' -o -name 'wrtguard*.apk' -o -name 'luci-app-wrtguard*.apk' -o -name 'luci-i18n-wrtguard*.apk' \) -exec cp -v -t "$OUT_DIR" -- {} +

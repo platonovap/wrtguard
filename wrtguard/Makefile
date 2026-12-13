@@ -85,6 +85,8 @@ define Package/wrtguard/install
 
 	$(INSTALL_DIR) $(1)/www/cgi-bin
 	$(INSTALL_BIN) ./files/www/cgi-bin/wrtguard-api $(1)/www/cgi-bin/wrtguard-api
+
+	$(SED) "s/^export const VERSION = '.*';/export const VERSION = '$(PKG_VERSION)';/" $(1)/usr/share/ucode/wrtguard/common.uc
 endef
 
 define Package/wrtguard/postinst

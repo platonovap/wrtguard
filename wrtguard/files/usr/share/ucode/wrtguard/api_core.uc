@@ -11,7 +11,7 @@ import { apply_firewall, detect_environment, load_rules, stop_firewall } from 'w
 import { get_preset_by_id, list_presets, localize_preset } from 'wrtguard.presets';
 import {
 	add_bonus_minutes, clear_stats, evaluate_rule_state,
-	load_runtime, query_stats
+	flush_to_flash, load_live_stats, load_runtime, query_stats
 } from 'wrtguard.stats';
 import { validate_rule } from 'wrtguard.validate';
 import { clear_logs, log_info, read_logs } from 'wrtguard.logger';
@@ -315,7 +315,7 @@ export function api_preset_apply(params) {
 		daily_limit_min: preset.daily_limit_min || 0,
 		doh_block: true,
 		dot_block: true,
-		quic_block: 'blocked'
+		quic_block: (settings.block_quic === 'all' || settings.block_quic === 'off') ? settings.block_quic : 'all'
 	};
 
 	return api_rule_save(rule_input);
@@ -386,6 +386,12 @@ export function api_stats_get(params) {
 export function api_stats_clear(params) {
 	let ok = clear_stats(params || {});
 	return { ok: ok };
+};
+
+export function api_stats_flush() {
+	let ok = flush_to_flash(load_runtime(), load_live_stats());
+	log_info('api', 'Flushed live statistics from RAM to flash');
+	return { ok: ok, flushed: true };
 };
 
 export function api_system_status() {

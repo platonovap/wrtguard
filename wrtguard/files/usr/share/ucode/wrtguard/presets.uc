@@ -43,15 +43,17 @@ const BUILTIN_CATEGORIES = [
 		desc_ru: 'YouTube, TikTok, Twitch, VK Video, Rutube, Netflix и видеоплатформы',
 		desc_en: 'YouTube, TikTok, Twitch, VK Video, Rutube, Netflix and streaming services',
 		domains: [
-			'youtube.com', 'youtu.be', 'googlevideo.com', 'ytimg.com', 'yt3.ggpht.com',
-			'youtubei.googleapis.com', 'youtube-nocookie.com',
+			'youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'youtubekids.com',
+			'googlevideo.com', 'ytimg.com', 'ggpht.com', 'yt3.ggpht.com', 'yt4.ggpht.com',
+			'youtubei.googleapis.com', 'youtube.googleapis.com', 'youtube-nocookie.com',
+			'yt3.googleusercontent.com', 'gvt1.com', 'gvt2.com',
 			'tiktok.com', 'tiktokv.com', 'tiktokcdn.com', 'musical.ly', 'byteoversea.com',
 			'twitch.tv', 'ttvnw.net', 'jtvnw.net',
 			'vkvideo.ru', 'rutube.ru', 'rtbcdn.ru',
 			'netflix.com', 'nflxvideo.net', 'nflximg.net', 'nflxso.net',
 			'kinopoisk.ru', 'ivi.ru', 'okko.tv', 'premier.one', 'wink.ru', 'vimeo.com'
 		],
-		regexes: ['^(.*\\.)?(youtube|googlevideo|tiktok|twitch|rutube|netflix)\\.[a-z]{2,}$'],
+		regexes: ['^(.*\\.)?(youtube|youtubekids|googlevideo|ytimg|ggpht|gvt1|gvt2|tiktok|twitch|rutube|netflix)\\.[a-z]{2,}$', '^(.*\\.)?youtubei?\\.googleapis\\.com$'],
 		ips: [],
 		ports: []
 	},
@@ -105,6 +107,22 @@ const BUILTIN_CATEGORIES = [
 		],
 		regexes: ['^(.*\\.)?telegram\\.(org|me)$'],
 		ips: ['91.108.4.0/22', '91.108.8.0/22', '91.108.12.0/22', '91.108.16.0/22', '91.108.56.0/22', '149.154.160.0/20', '2001:67c:4e8::/48', '2001:b28:f23d::/48'],
+		ports: []
+	},
+	{
+		id: 'max',
+		kind: 'category',
+		name_ru: 'Мессенджер MAX (опционально)',
+		name_en: 'MAX Messenger (optional)',
+		desc_ru: 'Домены, WebSocket и медиа-серверы мессенджера MAX (веб и приложение)',
+		desc_en: 'MAX messenger domains, WebSocket and media servers (web and app)',
+		domains: [
+			'max.ru', 'web.max.ru', 'st.max.ru', 'api.max.ru', 'platform-api2.max.ru',
+			'oneme.ru', 'ws-api.oneme.ru', 'i.oneme.ru', 'api.oneme.ru',
+			'calls.okcdn.ru'
+		],
+		regexes: ['^(.*\\.)?(max|oneme)\\.ru$'],
+		ips: [],
 		ports: []
 	}
 ];

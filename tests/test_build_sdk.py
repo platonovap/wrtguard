@@ -101,5 +101,51 @@ class ReleaseInstallerTest(unittest.TestCase):
             self.assertIn("install.sh: OK", result.stdout)
 
 
+@unittest.skipIf(os.name == "nt", "Installer requires a POSIX shell")
+class InstallerReleaseResolutionTest(unittest.TestCase):
+    def test_latest_bypasses_cached_metadata_directly_and_through_mirror(self):
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        resolver = installer.split("resolve_release_tag() {", 1)[1].split("\nverify_sha256() {", 1)[0]
+        script = """
+set -eu
+REPO_OWNER=platonovap
+REPO_NAME=wrtguard
+TARGET_VERSION=latest
+MIRROR_URL="$1"
+TMP_DIR="$2"
+fetch_to_file() {
+    printf '%s\\n' "$1" > "$TMP_DIR/url"
+    case "$1" in
+        *"latest?wrtguard_request=${TMP_DIR##*.}") tag=v1.0.4 ;;
+        *) tag=v1.0.3 ;;
+    esac
+    printf '{"tag_name":"%s"}\\n' "$tag" > "$2"
+}
+msg() { printf 'unexpected error\\n' >&2; }
+resolve_release_tag() {""" + resolver + """
+resolve_release_tag
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            for mirror in ("", "https://gh-proxy.com/https://github.com"):
+                urls = []
+                for suffix in ("first", "second"):
+                    temp_dir = Path(tmp) / ("wrtguard-install." + suffix)
+                    temp_dir.mkdir(exist_ok=True)
+                    result = subprocess.run(
+                        ["sh", "-c", script, "--", mirror, str(temp_dir)],
+                        text=True, capture_output=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, "v1.0.4")
+                    urls.append((temp_dir / "url").read_text(encoding="utf-8").strip())
+                prefix = "https://gh-proxy.com/" if mirror else ""
+                self.assertEqual(
+                    urls,
+                    [prefix + "https://api.github.com/repos/platonovap/wrtguard/"
+                     "releases/latest?wrtguard_request=" + suffix
+                     for suffix in ("first", "second")],
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

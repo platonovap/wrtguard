@@ -63,6 +63,13 @@ sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/downlo
 sh -c "$(wget -qO- https://github.com/platonovap/wrtguard/releases/latest/download/install.sh)" -- --version v1.0.0 --lang en
 ```
 
+If a mirror returns an older latest release, download the installer from the
+specific release and pass the same tag, replacing `v1.0.4` with the desired version:
+
+```sh
+sh -c "$(wget -qO- https://gh-proxy.com/https://github.com/platonovap/wrtguard/releases/download/v1.0.4/install.sh)" -- --mirror https://gh-proxy.com/https://github.com --version v1.0.4 --lang en
+```
+
 ---
 
 ## 6. Offline Installation (`--offline`)

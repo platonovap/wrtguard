@@ -230,6 +230,7 @@
   - Вся статистика: `{"mode": "all", "reset_quotas": false}`
   - По устройству: `{"mode": "device", "device": "notebook"}`
   - Старше N дней: `{"mode": "older_than", "days": 30}`
+- `POST /v1/stats/flush` — принудительный сброс статистики и счётчиков из RAM (`/tmp/wrtguard/`) на flash (`/etc/wrtguard/`).
 
 ---
 

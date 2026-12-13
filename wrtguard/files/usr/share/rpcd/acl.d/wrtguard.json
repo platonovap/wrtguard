@@ -30,6 +30,7 @@
 					"preset_apply",
 					"quota_bonus",
 					"stats_clear",
+					"stats_flush",
 					"system_save_settings",
 					"system_do_update",
 					"logs_clear"

@@ -224,6 +224,10 @@ if (method === 'POST' && route === '/v1/stats/clear') {
 	send_json(r.ok ? 200 : 400, r.ok ? 'OK' : 'Bad Request', r);
 }
 
+if (method === 'POST' && route === '/v1/stats/flush') {
+	send_json(200, 'OK', api.api_stats_flush());
+}
+
 // System
 if (method === 'GET' && route === '/v1/system/status')
 	send_json(200, 'OK', api.api_system_status());

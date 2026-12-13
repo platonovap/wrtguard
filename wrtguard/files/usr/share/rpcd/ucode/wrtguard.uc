@@ -83,6 +83,9 @@ return {
 			args: { mode: 'string', device: 'string', days: 0, reset_quotas: true },
 			call: function(req) { return api.api_stats_clear(req.args); }
 		},
+		stats_flush: {
+			call: function() { return api.api_stats_flush(); }
+		},
 		system_status: {
 			call: function() { return api.api_system_status(); }
 		},

@@ -353,7 +353,7 @@ export function apply_firewall(opts) {
 		});
 	}
 
-	let dns_cache = resolve_domains_to_cache(all_domains, o.quick ? 10 : 35);
+	let dns_cache = resolve_domains_to_cache(all_domains, o.quick ? 20 : 80);
 
 	// Build nftables script
 	let lines = [];

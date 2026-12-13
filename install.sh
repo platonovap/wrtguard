@@ -332,7 +332,7 @@ resolve_release_tag() {
 		return 0
 	fi
 
-	api_orig="https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest"
+	api_orig="https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest?wrtguard_request=${TMP_DIR##*.}"
 	if [ -n "$MIRROR_URL" ]; then
 		m_base="${MIRROR_URL%/https://github.com*}"
 		api_url="${m_base%/}/${api_orig}"

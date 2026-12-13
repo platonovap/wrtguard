@@ -145,6 +145,15 @@ return view.extend({
 			E('div', { 'class': 'wg-actions', 'style': 'margin-bottom:14px;' }, [
 				E('button', { 'class': 'cbi-button cbi-button-action', 'click': loadFiltered }, wg.t('filter_btn')),
 				E('button', {
+					'class': 'cbi-button',
+					'click': function() {
+						wg.rpc.statsFlush().then(function() {
+							ui.addNotification(null, E('p', wg.t('flushed_ok')));
+							loadFiltered();
+						});
+					}
+				}, wg.t('flush_now')),
+				E('button', {
 					'class': 'cbi-button cbi-button-negative',
 					'click': function() {
 						if (!devIn.value.trim()) return;

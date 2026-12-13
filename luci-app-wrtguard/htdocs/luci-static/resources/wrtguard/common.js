@@ -26,6 +26,7 @@ var rpcQuotaStatus = rpc.declare({ object: 'wrtguard', method: 'quota_status', p
 var rpcQuotaBonus = rpc.declare({ object: 'wrtguard', method: 'quota_bonus', params: ['rule_id', 'minutes'] });
 var rpcStatsGet = rpc.declare({ object: 'wrtguard', method: 'stats_get', params: ['date_from', 'date_to', 'device', 'service'] });
 var rpcStatsClear = rpc.declare({ object: 'wrtguard', method: 'stats_clear', params: ['mode', 'device', 'days', 'reset_quotas'] });
+var rpcStatsFlush = rpc.declare({ object: 'wrtguard', method: 'stats_flush' });
 var rpcSystemStatus = rpc.declare({ object: 'wrtguard', method: 'system_status' });
 var rpcSystemSaveSettings = rpc.declare({
 	object: 'wrtguard',
@@ -198,7 +199,9 @@ var DICT = {
 		log_clear: 'Очистить журнал',
 		log_cleared_ok: 'Журнал очищен',
 		log_empty: 'Записей в журнале пока нет.',
-		log_size: 'Размер'
+		log_size: 'Размер',
+		flush_now: 'Сбросить на Flash',
+		flushed_ok: 'Статистика сохранена на Flash'
 	},
 	en: {
 		app_title: 'WrtGuard — Parental Control',
@@ -360,7 +363,9 @@ var DICT = {
 		log_clear: 'Clear Log',
 		log_cleared_ok: 'Log cleared',
 		log_empty: 'No log entries yet.',
-		log_size: 'Size'
+		log_size: 'Size',
+		flush_now: 'Flush to Flash',
+		flushed_ok: 'Statistics flushed to flash'
 	}
 };
 
@@ -429,6 +434,7 @@ return baseclass.extend({
 		quotaBonus: rpcQuotaBonus,
 		statsGet: rpcStatsGet,
 		statsClear: rpcStatsClear,
+		statsFlush: rpcStatsFlush,
 		systemStatus: rpcSystemStatus,
 		systemSaveSettings: rpcSystemSaveSettings,
 		systemCheckUpdate: rpcSystemCheckUpdate,

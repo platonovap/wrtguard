@@ -298,6 +298,10 @@ Modes:
 - Clear device: `{"mode": "device", "device": "notebook"}`
 - Clear older than N days: `{"mode": "older_than", "days": 30}`
 
+#### `POST /v1/stats/flush`
+Flushes live statistics and daily quota counters from RAM (`/tmp/wrtguard/`) to flash (`/etc/wrtguard/`).
+Response `200`: `{"ok": true, "flushed": true}`
+
 ---
 
 ### 2.7. `system`
